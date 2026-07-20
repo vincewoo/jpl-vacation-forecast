@@ -58,17 +58,19 @@ export function useAuth(): UseAuthResult {
         // User signed in - enable cloud sync
         storageService.setMode('cloud-sync', user.uid);
 
-        // Check if we need to sync data
+        // Pull cloud data first (in case user has data there), then push any
+        // keys the cloud doesn't have yet. syncFromCloud reports which keys it
+        // found — previously the push only ran when syncFromCloud threw, which
+        // it never does for merely-missing keys, so local data was never
+        // uploaded on first sign-in.
         try {
-          // Try to load data from cloud first (in case user has data there)
-          await storageService.syncFromCloud(STORAGE_KEYS);
-        } catch (err) {
-          // If no cloud data, sync local data to cloud
-          try {
-            await storageService.syncToCloud(STORAGE_KEYS);
-          } catch (syncErr) {
-            logError('Error syncing to cloud', syncErr);
+          const foundInCloud = await storageService.syncFromCloud(STORAGE_KEYS);
+          const missingInCloud = STORAGE_KEYS.filter(key => !foundInCloud.includes(key));
+          if (missingInCloud.length > 0) {
+            await storageService.syncToCloud(missingInCloud);
           }
+        } catch (err) {
+          logError('Error during initial cloud sync', err);
         } finally {
           // Mark sync as complete regardless of success/failure
           setInitialSyncComplete(true);

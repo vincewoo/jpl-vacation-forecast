@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import Calendar from 'react-calendar';
 import 'react-calendar/dist/Calendar.css';
 import './Calendar.css';
@@ -8,6 +8,7 @@ import {
   Holiday,
   UserProfile,
   DayType,
+  CalendarDayInfo,
 } from '../../types';
 import { formatDate, parseDate, dateToInteger } from '../../utils/dateUtils';
 import { mapWeeklyBalancesToDays } from '../../utils/calendarDataMapper';
@@ -35,6 +36,153 @@ interface CalendarViewProps {
 type SelectionMode = 'idle' | 'selecting';
 type ViewMode = '2-month' | '6-month' | '12-month';
 
+// Check if a date should be hidden (before the 1st, or beyond the Saturday that
+// ends the week containing the month's last day)
+const shouldHideTile = (date: Date, activeStartDate: Date): boolean => {
+  const displayMonth = activeStartDate.getMonth();
+  const displayYear = activeStartDate.getFullYear();
+
+  if (date < new Date(displayYear, displayMonth, 1)) {
+    return true;
+  }
+
+  const lastDayOfMonth = new Date(displayYear, displayMonth + 1, 0);
+  const lastDay = lastDayOfMonth.getDay();
+  const daysUntilSaturday = lastDay === 6 ? 0 : (6 - lastDay + 7) % 7;
+  const lastSaturdayOfWeek = new Date(displayYear, displayMonth, lastDayOfMonth.getDate() + daysUntilSaturday);
+
+  return date > lastSaturdayOfWeek;
+};
+
+// Check if a date is from the next month
+const isNextMonthDay = (date: Date, activeStartDate: Date): boolean => {
+  const lastDayOfMonth = new Date(activeStartDate.getFullYear(), activeStartDate.getMonth() + 1, 0);
+  return date > lastDayOfMonth;
+};
+
+interface MonthCalendarProps {
+  monthDate: Date;
+  dayDataMap: Map<number, CalendarDayInfo>;
+  // Selection state as timestamps, already clipped to this month's visible
+  // range by the parent (null when the selection doesn't touch this month).
+  // Keeping these primitive lets React.memo skip re-rendering the other
+  // months on every hover while a selection is in progress.
+  selStartTs: number | null;
+  selEndTs: number | null;
+  anchorTs: number | null;
+  hoverTs: number | null;
+  isSelecting: boolean;
+  onDayClick: (date: Date) => void;
+  onDayHover: (date: Date) => void;
+}
+
+const MonthCalendar = React.memo<MonthCalendarProps>(({
+  monthDate,
+  dayDataMap,
+  selStartTs,
+  selEndTs,
+  anchorTs,
+  hoverTs,
+  isSelecting,
+  onDayClick,
+  onDayHover,
+}) => {
+  const getTileClassName = useCallback(
+    ({ date, view, activeStartDate }: { date: Date; view: string; activeStartDate: Date }) => {
+      if (view !== 'month') return '';
+
+      const classes: string[] = [];
+
+      // Hide tiles outside the month's last week
+      if (shouldHideTile(date, activeStartDate)) {
+        classes.push('react-calendar__tile--hidden');
+        return classes.join(' ');
+      }
+
+      // Mark tiles from the next month with a different style
+      if (isNextMonthDay(date, activeStartDate)) {
+        classes.push('react-calendar__tile--next-month');
+      }
+
+      const dayInfo = dayDataMap.get(dateToInteger(date));
+
+      if (dayInfo?.isInVacation) classes.push('react-calendar__tile--vacation');
+      if (dayInfo?.isHoliday) classes.push('react-calendar__tile--holiday');
+      if (dayInfo?.isRDO) classes.push('react-calendar__tile--rdo');
+      if (dayInfo?.types.includes(DayType.WEEKEND))
+        classes.push('react-calendar__tile--weekend');
+
+      // Selection states
+      if (selStartTs !== null && selEndTs !== null) {
+        const dateTime = date.getTime();
+
+        if (dateTime >= selStartTs && dateTime <= selEndTs) {
+          classes.push('react-calendar__tile--in-selection');
+        }
+        if (dateTime === selStartTs) {
+          classes.push('react-calendar__tile--selection-start');
+        }
+        if (dateTime === selEndTs) {
+          classes.push('react-calendar__tile--selection-end');
+        }
+      }
+
+      return classes.join(' ');
+    },
+    [dayDataMap, selStartTs, selEndTs]
+  );
+
+  const renderTileContent = useCallback(
+    ({ date, view }: { date: Date; view: string }) => {
+      if (view !== 'month') return null;
+
+      const dateTime = date.getTime();
+      const dayInfo = dayDataMap.get(dateToInteger(date));
+      const isInRange =
+        selStartTs !== null && selEndTs !== null &&
+        dateTime >= selStartTs && dateTime <= selEndTs;
+      const isStart = anchorTs !== null && dateTime === anchorTs;
+      const isEnd = hoverTs !== null && dateTime === hoverTs && isSelecting;
+
+      return (
+        <div
+          className="calendar-tile-wrapper"
+          onMouseEnter={() => {
+            if (isSelecting) {
+              onDayHover(date);
+            }
+          }}
+        >
+          <CalendarTile
+            dayInfo={dayInfo}
+            isInSelectionRange={isInRange}
+            isSelectionStart={isStart}
+            isSelectionEnd={isEnd}
+          />
+        </div>
+      );
+    },
+    [dayDataMap, selStartTs, selEndTs, anchorTs, hoverTs, isSelecting, onDayHover]
+  );
+
+  return (
+    <Calendar
+      showDoubleView={false}
+      showNeighboringMonth={true}
+      selectRange={false}
+      tileContent={renderTileContent}
+      tileClassName={getTileClassName}
+      onClickDay={onDayClick}
+      minDetail="month"
+      maxDetail="month"
+      locale="en-US"
+      activeStartDate={monthDate}
+      showNavigation={false}
+    />
+  );
+});
+MonthCalendar.displayName = 'MonthCalendar';
+
 const CalendarView: React.FC<CalendarViewProps> = ({
   weeklyBalances,
   plannedVacations,
@@ -57,21 +205,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     const savedViewMode = localStorage.getItem('jpl-vacation-calendar-view-mode');
     return (savedViewMode as ViewMode) || '2-month';
   });
-  const [isDoubleView, setIsDoubleView] = useState(window.innerWidth >= 768);
   const [activeStartDate, setActiveStartDate] = useState<Date>(new Date());
   const [transitionDirection, setTransitionDirection] = useState<'forward' | 'backward' | null>(null);
-
-  // Handle window resize for responsive double view (only for 2-month mode)
-  useEffect(() => {
-    const handleResize = () => {
-      if (viewMode === '2-month') {
-        setIsDoubleView(window.innerWidth >= 768);
-      }
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [viewMode]);
 
   // Calculate date range based on available weekly balances
   const dateRange = useMemo(() => {
@@ -114,7 +249,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   );
 
   // Get selection range for preview
-  const getSelectionRange = useCallback(() => {
+  const selectionRange = useMemo(() => {
     if (selectionMode === 'selecting' && startDate && hoverDate) {
       return {
         start: startDate < hoverDate ? startDate : hoverDate,
@@ -124,22 +259,10 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     return null;
   }, [selectionMode, startDate, hoverDate]);
 
-  const selectionRange = getSelectionRange();
-
   // Handle day click
   const handleDayClick = (date: Date) => {
     const dateKey = dateToInteger(date);
     const dayInfo = dayDataMap.get(dateKey);
-
-    console.log('[VacationSelect] click', {
-      date: formatDate(date),
-      dateKey,
-      selectionMode,
-      currentStartDate: startDate ? formatDate(startDate) : null,
-      dayInfoFound: !!dayInfo,
-      isInVacation: dayInfo?.isInVacation,
-      vacationId: dayInfo?.vacationId,
-    });
 
     // Case 1: Second click while selecting -> Complete the range
     // This takes priority over edit so a selection can end on a date that
@@ -147,16 +270,6 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     if (selectionMode === 'selecting' && startDate) {
       const [start, end] =
         date < startDate ? [date, startDate] : [startDate, date];
-
-      console.log('[VacationSelect] completing range', {
-        start: formatDate(start),
-        end: formatDate(end),
-        existingVacations: plannedVacations.map((v) => ({
-          id: v.id,
-          startDate: v.startDate,
-          endDate: v.endDate,
-        })),
-      });
 
       // Reject ranges that overlap an existing vacation so we don't silently
       // create duplicates. The user can cancel and edit the existing one instead.
@@ -167,14 +280,12 @@ const CalendarView: React.FC<CalendarViewProps> = ({
       });
 
       if (overlap) {
-        console.log('[VacationSelect] BLOCKED: overlap with existing vacation', {
-          overlap: { startDate: overlap.startDate, endDate: overlap.endDate },
-          newRange: { start: formatDate(start), end: formatDate(end) },
-        });
+        // Cancel first: cancelSelection() clears the error state, so setting
+        // the message after keeps it visible (both calls batch into one render)
+        cancelSelection();
         setError(
           `Selected range overlaps an existing vacation (${overlap.startDate} to ${overlap.endDate}). Edit or delete it first.`
         );
-        cancelSelection();
         return;
       }
 
@@ -184,11 +295,6 @@ const CalendarView: React.FC<CalendarViewProps> = ({
         endDate: formatDate(end),
       });
 
-      console.log('[VacationSelect] affordability', {
-        canAfford,
-        projectedBalance,
-      });
-
       if (!canAfford) {
         const hours = calculateVacationHoursForRange(
           start,
@@ -196,23 +302,14 @@ const CalendarView: React.FC<CalendarViewProps> = ({
           userProfile.workSchedule,
           holidays
         );
-        console.log('[VacationSelect] BLOCKED: insufficient balance', {
-          hoursNeeded: hours,
-          projectedBalance,
-        });
+        cancelSelection();
         setError(
-          `Insufficient balance. Need ${hours}h, will have ${projectedBalance.toFixed(
+          `Insufficient balance. Need ${hours}h; the projected balance would drop to ${projectedBalance.toFixed(
             2
           )}h`
         );
-        cancelSelection();
         return;
       }
-
-      console.log('[VacationSelect] CREATING vacation', {
-        startDate: formatDate(start),
-        endDate: formatDate(end),
-      });
 
       // Create vacation
       onAddVacation({
@@ -229,11 +326,6 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     if (dayInfo?.isInVacation && dayInfo.vacationId) {
       const vacation = plannedVacations.find((v) => v.id === dayInfo.vacationId);
       if (vacation) {
-        console.log('[VacationSelect] opening edit modal for existing vacation', {
-          vacationId: vacation.id,
-          startDate: vacation.startDate,
-          endDate: vacation.endDate,
-        });
         setEditingVacation(vacation);
         setShowEditModal(true);
         return;
@@ -241,11 +333,25 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     }
 
     // Case 3: Idle click on a free date -> Start new selection
-    console.log('[VacationSelect] starting new selection at', formatDate(date));
     setSelectionMode('selecting');
     setStartDate(date);
     setError('');
   };
+
+  // Stable callbacks for the memoized MonthCalendar components. handleDayClick
+  // closes over changing state, so it's routed through a ref to keep the
+  // callback identity stable across renders.
+  const handleDayClickRef = useRef(handleDayClick);
+  handleDayClickRef.current = handleDayClick;
+  const onDayClick = useCallback((date: Date) => {
+    handleDayClickRef.current(date);
+  }, []);
+
+  const onDayHover = useCallback((date: Date) => {
+    setHoverDate((prev) =>
+      prev && prev.getTime() === date.getTime() ? prev : date
+    );
+  }, []);
 
   const cancelSelection = () => {
     setSelectionMode('idle');
@@ -290,126 +396,6 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Helper function to check if a date should be hidden (beyond the last week of the month)
-  const shouldHideTile = useCallback(({ date, view, activeStartDate }: { date: Date; view: string; activeStartDate: Date }) => {
-    if (view !== 'month') return false;
-
-    // Get the month being displayed
-    const displayMonth = activeStartDate.getMonth();
-    const displayYear = activeStartDate.getFullYear();
-
-    // Get the last day of the display month
-    const lastDayOfMonth = new Date(displayYear, displayMonth + 1, 0);
-
-    // Hide dates before the first of the month
-    if (date < new Date(displayYear, displayMonth, 1)) {
-      return true;
-    }
-
-    // Find the Saturday that ends the week containing the last day of the month
-    const lastDay = lastDayOfMonth.getDay();
-    const daysUntilSaturday = lastDay === 6 ? 0 : (6 - lastDay + 7) % 7;
-    const lastSaturdayOfWeek = new Date(displayYear, displayMonth, lastDayOfMonth.getDate() + daysUntilSaturday);
-
-    // Hide dates after that Saturday
-    if (date > lastSaturdayOfWeek) {
-      return true;
-    }
-
-    return false;
-  }, []);
-
-  // Helper function to check if a date is from the next month
-  const isNextMonthDay = useCallback(({ date, activeStartDate }: { date: Date; activeStartDate: Date }) => {
-    const displayMonth = activeStartDate.getMonth();
-    const displayYear = activeStartDate.getFullYear();
-    const lastDayOfMonth = new Date(displayYear, displayMonth + 1, 0);
-
-    return date > lastDayOfMonth;
-  }, []);
-
-  // Generate tile class names
-  const getTileClassName = useCallback(
-    ({ date, view, activeStartDate }: { date: Date; view: string; activeStartDate: Date }) => {
-      if (view !== 'month') return '';
-
-      const classes: string[] = [];
-
-      // Hide tiles outside the month's last week
-      if (shouldHideTile({ date, view, activeStartDate })) {
-        classes.push('react-calendar__tile--hidden');
-        return classes.join(' ');
-      }
-
-      // Mark tiles from the next month with a different style
-      if (isNextMonthDay({ date, activeStartDate })) {
-        classes.push('react-calendar__tile--next-month');
-      }
-
-      const dayInfo = dayDataMap.get(dateToInteger(date));
-
-      if (dayInfo?.isInVacation) classes.push('react-calendar__tile--vacation');
-      if (dayInfo?.isHoliday) classes.push('react-calendar__tile--holiday');
-      if (dayInfo?.isRDO) classes.push('react-calendar__tile--rdo');
-      if (dayInfo?.types.includes(DayType.WEEKEND))
-        classes.push('react-calendar__tile--weekend');
-
-      // Selection states
-      if (selectionRange) {
-        const dateTime = date.getTime();
-        const startTime = selectionRange.start.getTime();
-        const endTime = selectionRange.end.getTime();
-
-        if (dateTime >= startTime && dateTime <= endTime) {
-          classes.push('react-calendar__tile--in-selection');
-        }
-        if (dateTime === startTime) {
-          classes.push('react-calendar__tile--selection-start');
-        }
-        if (dateTime === endTime) {
-          classes.push('react-calendar__tile--selection-end');
-        }
-      }
-
-      return classes.join(' ');
-    },
-    [dayDataMap, selectionRange, shouldHideTile, isNextMonthDay]
-  );
-
-  // Render tile content
-  const renderTileContent = useCallback(
-    ({ date, view }: { date: Date; view: string }) => {
-      if (view !== 'month') return null;
-
-      const dayInfo = dayDataMap.get(dateToInteger(date));
-      const isInRange =
-        selectionRange &&
-        date >= selectionRange.start &&
-        date <= selectionRange.end;
-      const isStart = startDate && date.getTime() === startDate.getTime();
-      const isEnd = hoverDate && date.getTime() === hoverDate.getTime();
-
-      return (
-        <div
-          className="calendar-tile-wrapper"
-          onMouseEnter={() => {
-            if (selectionMode === 'selecting' && startDate) {
-              setHoverDate(date);
-            }
-          }}
-        >
-          <CalendarTile
-            dayInfo={dayInfo}
-            isInSelectionRange={!!isInRange}
-            isSelectionStart={!!isStart}
-            isSelectionEnd={!!isEnd && selectionMode === 'selecting'}
-          />
-        </div>
-      );
-    },
-    [dayDataMap, selectionRange, startDate, hoverDate, selectionMode]
-  );
-
   // Jump to today function
   const jumpToToday = () => {
     setActiveStartDate(new Date());
@@ -427,9 +413,6 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
     localStorage.setItem('jpl-vacation-calendar-view-mode', mode);
-    if (mode === '2-month') {
-      setIsDoubleView(window.innerWidth >= 768);
-    }
   };
 
   // Handle recommendation selection
@@ -442,7 +425,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
     if (!canAfford) {
       setError(
-        `Insufficient balance. Need ${recommendation.vacationHours}h, will have ${projectedBalance.toFixed(2)}h`
+        `Insufficient balance. Need ${recommendation.vacationHours}h; the projected balance would drop to ${projectedBalance.toFixed(2)}h`
       );
       return;
     }
@@ -475,7 +458,32 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     }
 
     return dates;
-  }, [activeStartDate, viewMode, isDoubleView]);
+  }, [activeStartDate, viewMode]);
+
+  // Clip selection state to each month so MonthCalendar's memo can skip months
+  // the selection doesn't touch. Calendars show up to a week of the previous
+  // month and up to two weeks of the next, so pad the visible range accordingly.
+  const monthSelectionProps = (monthDate: Date) => {
+    const visibleStart = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1 - 7).getTime();
+    const visibleEnd = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 14).getTime();
+    const inVisibleRange = (ts: number) => ts >= visibleStart && ts <= visibleEnd;
+
+    const selStartTs = selectionRange ? selectionRange.start.getTime() : null;
+    const selEndTs = selectionRange ? selectionRange.end.getTime() : null;
+    const selectionTouchesMonth =
+      selStartTs !== null && selEndTs !== null &&
+      selStartTs <= visibleEnd && selEndTs >= visibleStart;
+
+    const anchorTs = startDate ? startDate.getTime() : null;
+    const hoverTs = hoverDate ? hoverDate.getTime() : null;
+
+    return {
+      selStartTs: selectionTouchesMonth ? selStartTs : null,
+      selEndTs: selectionTouchesMonth ? selEndTs : null,
+      anchorTs: anchorTs !== null && inVisibleRange(anchorTs) ? anchorTs : null,
+      hoverTs: hoverTs !== null && inVisibleRange(hoverTs) ? hoverTs : null,
+    };
+  };
 
   return (
     <div className="calendar-view">
@@ -604,18 +612,13 @@ const CalendarView: React.FC<CalendarViewProps> = ({
             >
               {monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
             </div>
-            <Calendar
-              showDoubleView={false}
-              showNeighboringMonth={true}
-              selectRange={false}
-              tileContent={renderTileContent}
-              tileClassName={getTileClassName}
-              onClickDay={handleDayClick}
-              minDetail="month"
-              maxDetail="month"
-              locale="en-US"
-              activeStartDate={monthDate}
-              showNavigation={false}
+            <MonthCalendar
+              monthDate={monthDate}
+              dayDataMap={dayDataMap}
+              isSelecting={selectionMode === 'selecting'}
+              onDayClick={onDayClick}
+              onDayHover={onDayHover}
+              {...monthSelectionProps(monthDate)}
             />
           </div>
         ))}
@@ -633,6 +636,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
         isOpen={showEditModal}
         workSchedule={userProfile.workSchedule}
         holidays={holidays}
+        allVacations={plannedVacations}
         onSave={onUpdateVacation}
         onDelete={onDeleteVacation}
         onClose={() => {

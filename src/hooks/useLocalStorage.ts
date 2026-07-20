@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { storageService } from '../services/storageService';
 import { logError } from '../utils/logger';
 
@@ -40,6 +40,11 @@ export function useLocalStorage<T>(
     }
   });
 
+  // Track the latest value in a ref so functional updates always see the most
+  // recent value, even when setValue is called from a stale render's closure
+  // (e.g. two updates in the same tick, or a cloud-sync update racing a local edit).
+  const latestValueRef = useRef(storedValue);
+
   // Subscribe to storage changes (from Firebase real-time sync)
   useEffect(() => {
     const unsubscribe = storageService.subscribe<T>(key, (newValue) => {
@@ -47,6 +52,7 @@ export function useLocalStorage<T>(
         logError(`Validation failed for update to ${key}`, { value: newValue });
         return; // Ignore invalid updates
       }
+      latestValueRef.current = newValue;
       setStoredValue(newValue);
     });
 
@@ -58,9 +64,9 @@ export function useLocalStorage<T>(
   const setValue = (value: T | ((val: T) => T)) => {
     try {
       // Allow value to be a function so we have same API as useState
-      const valueToStore = value instanceof Function ? value(storedValue) : value;
+      const valueToStore = value instanceof Function ? value(latestValueRef.current) : value;
 
-      // We assume data created by the app itself is valid, but we could validte here too if paranoid
+      latestValueRef.current = valueToStore;
       setStoredValue(valueToStore);
 
       // Use storage service which handles both localStorage and cloud sync

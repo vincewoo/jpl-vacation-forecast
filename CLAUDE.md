@@ -83,18 +83,18 @@ export const parseDate = (dateStr: string): Date => {
 ## Calendar Interface
 
 ### Multi-Month Calendar Views
-**Decision**: Provide multiple calendar view options (1, 2, 6, or 12 months).
+**Decision**: Provide multiple calendar view options (2, 6, or 12 months).
 
 **Rationale**:
-- Single month: Focused view for detailed planning
-- Two months (default on desktop): Balance between overview and detail
+- Two months (default): Balance between overview and detail
 - Six months: Mid-range planning view
 - **Twelve months** (commit 3fd5782): Full year overview for long-term planning
 
 **Implementation** ([src/components/Calendar/CalendarView.tsx](src/components/Calendar/CalendarView.tsx)):
-- View controls allow switching between 1, 2, 6, and 12-month views
+- View controls allow switching between 2, 6, and 12-month views
 - Responsive layout: 3 columns on desktop, 2 on tablet, 1 on mobile
 - Compact tile size for multi-month views to fit more information
+- Each month renders through a memoized `MonthCalendar` component that receives selection state as primitives clipped to that month's visible range, so hover-preview updates during selection only re-render the months the selection touches (important in 12-month view)
 
 ### Interactive Vacation Selection
 **Decision**: Two-click selection interface with hover preview.
@@ -151,7 +151,7 @@ export const parseDate = (dateStr: string): Date => {
 
 **Implementation** ([src/utils/accrualCalculator.ts](src/utils/accrualCalculator.ts)):
 - Calculate accrual rate based on years of service as of the accrual period
-- Rates change immediately when service milestones are reached (3, 8 years)
+- Rates change immediately when service milestones are reached: 10 hrs/month through the end of the 4th year, 12 hrs/month upon completing the 4th year, 14 hrs/month upon completing the 9th year (per Caltech PM 15-2)
 - **Anniversary Boundary Handling** (commit 8796afa): When an anniversary occurs within a week, the higher accrual rate applies to the entire week to ensure the milestone is properly captured
 - Weekly accrual calculated from monthly rate: `(monthlyRate / daysPerMonth) * 7`
 - Uses 365.25 days per year to account for leap years
@@ -173,17 +173,22 @@ export const parseDate = (dateStr: string): Date => {
 - VacationEditModal allows toggling Personal Day usage per vacation
 
 ### Week-by-Week Projection
-**Decision**: Calculate balances for each Saturday (week-end).
-
-**Rationale**:
-- Saturday represents the end of a standard work week
-- Provides weekly checkpoints for balance tracking
-- Aligns with common payroll and HR reporting periods
+**Decision**: Weeks run Monday through Sunday; the calendar shows each week's ending balance on its Sunday tile.
 
 **Implementation** ([src/utils/balanceCalculator.ts](src/utils/balanceCalculator.ts)):
 - Start with current balance
 - For each week: Add accruals, subtract vacation usage
+- Ending balance is capped at the 320-hour maximum each week
+- Vacation days before `balanceAsOfDate` are not re-charged (they're already reflected in the starting balance)
+- The Personal Day's 8-hour credit is consumed against a vacation's hours week by week, so none of it is lost when a vacation starts on a weekend or RDO
 - Track cumulative balance with warnings for negative projections
+
+### Affordability Validation
+**Decision**: A vacation is affordable only if the projected balance never dips below zero anywhere in the forecast with the vacation included.
+
+**Rationale**: Checking only the balance at the new vacation's end date would let it silently push a later planned vacation negative.
+
+**Implementation**: `calculateProjectedBalance` and `calculateMinimumProjectedBalance` both run on the same weekly engine as the calendar (`calculateWeeklyBalances`), so validation always agrees with the displayed balances — including the 320-hour cap, Personal Day rollover, and vacations in progress at the target date.
 
 ## Holiday Management
 
@@ -193,7 +198,7 @@ export const parseDate = (dateStr: string): Date => {
 **Structure**:
 ```json
 {
-  "version": "1.1",
+  "version": "1.3",
   "lastUpdated": "2025-12-18",
   "holidays": {
     "2025": [...],
@@ -411,13 +416,14 @@ const isBracketed = (
 
 **Features** ([src/components/VacationRecommender/VacationRecommender.tsx](src/components/VacationRecommender/VacationRecommender.tsx)):
 1. **Collapsed State**:
-   - Single button: "See Vince's Top Picks!" with count badge
+   - Single button: "See Vince's Top Picks!" (count badge appears once recommendations have been generated)
    - Minimal visual footprint when not in use
+   - Recommendation generation is deferred until the panel is first expanded
 
 2. **Expanded State**:
-   - **Year Selector**: Choose from current year + 2 future years (defaults to next year in Q4)
-   - **Trip Length Filter**: All / Short (≤7 days) / Long (>7 days)
-   - **Top 15 Recommendations**: Ranked list with detailed cards
+   - **Year Selector**: Choose from current year + 2 future years (defaults to next year in Q4), limited to years with holiday data
+   - **Trip Length Filter**: All / Short (≤7 days) / Medium (8-14 days) / Long (>14 days)
+   - **Top 10 Recommendations**: Ranked list with detailed cards
    - **Definitions Section**: Explains efficiency and bracketed concepts
 
 3. **Recommendation Cards**:
@@ -456,20 +462,19 @@ const isBracketed = (
 ### Filter Pipeline
 **Decision**: Generate large pool of candidates first, then apply filters.
 
-**Pipeline** ([src/components/VacationRecommender/VacationRecommender.tsx:31-55](src/components/VacationRecommender/VacationRecommender.tsx#L31-L55)):
-1. Generate 10,000 candidates using `generateVacationRecommendations()`
-2. Apply trip length filter (all/short/long)
-3. Take top 15 from filtered results
+**Pipeline** ([src/components/VacationRecommender/VacationRecommender.tsx](src/components/VacationRecommender/VacationRecommender.tsx)):
+1. Generate up to 10,000 candidates using `generateVacationRecommendations()`
+2. Apply trip length filter (all/short/medium/long)
+3. Take top 10 from filtered results
 
 **Rationale**:
 - Ensures filters see the full pool of possibilities
 - Prevents bias toward short or long trips in the generation phase
-- User can switch filters without regenerating the entire pool (thanks to `useMemo`)
 
 **Performance Optimization**:
-- Uses `useMemo` to cache recommendations per year/filter combination
-- Only recalculates when dependencies change (year, trip length, holidays, work schedule)
-- Console logging shows pipeline steps: Generated → Filtered → Shown
+- Two-stage memoization: the candidate pool is memoized per year (independent of the trip length filter), and filtering is a separate cheap memo — switching filters never regenerates the pool
+- Generation is deferred until the panel is first expanded, so it never runs for users who don't open it
+- The engine builds holiday lookup sets (YYYYMMDD integer keys) once per run and reuses them across all candidate evaluations instead of scanning the holiday array per day
 
 ### Integration with Calendar
 **Decision**: "Add to Calendar" button directly creates vacation from recommendation.
@@ -498,12 +503,12 @@ const isBracketed = (
 ## Validation and Error Handling
 
 ### Negative Balance Prevention
-**Decision**: Block vacation creation if it would result in negative balance.
+**Decision**: Block vacation creation if it would drive the projected balance negative at any point in the forecast.
 
 **Implementation**:
-- Pre-validate vacation requests using `canAffordVacation()`
-- Calculate projected balance at the vacation start date
-- Display clear error message with required vs. available hours
+- Pre-validate vacation requests using `canAffordVacation()`, which checks the minimum projected weekly balance across the whole forecast with the candidate vacation included — not just the balance at the vacation's own end date
+- Display clear error message with required hours and the lowest projected balance
+- The edit modal additionally rejects date changes that would overlap another vacation, and enforces one Personal Day per calendar year
 - User must either adjust dates or wait for more accrual
 
 ### Date Range Validation
@@ -544,8 +549,9 @@ const isBracketed = (
 6. **Team View**: Share vacation schedules with team members (would require backend)
 
 ### Technical Debt
-- No automated tests (consider adding Vitest + React Testing Library)
-- Holiday data is static (could use a holiday API)
+- Unit tests cover the core utilities (Vitest, `src/utils/__tests__`); component tests (React Testing Library) would be a good addition
+- Holiday data is static and currently defined through 2028 (could use a holiday API); the recommender's year selector only offers years with data
+- Cloud sync uses last-writer-wins per key via `updatedAt` timestamps — no field-level merging of concurrent edits from two devices
 - No offline detection or service worker (already works offline, but no indication)
 - Type safety could be enhanced with stricter TypeScript config
 
@@ -555,7 +561,7 @@ When making changes, manually test:
 1. **Timezone handling**: Test in Pacific, Eastern, UTC timezones (especially around DST transitions)
 2. **Saturday balances**: Ensure Saturday shows correct balance, not blank
 3. **RDO calculation**: Verify odd-Friday pattern across year boundaries for 9/80 schedules
-4. **Accrual transitions**: Test when years of service crosses 3-year or 8-year thresholds
+4. **Accrual transitions**: Test when years of service crosses the 4-year or 9-year thresholds
 5. **Anniversary boundaries**: Ensure weeks containing anniversaries get correct accrual rate
 6. **Month boundaries**: Verify calendar tiles hide/show correctly at month edges
 7. **Negative balance**: Try to create vacation that exceeds available balance

@@ -12,7 +12,7 @@ import {
   formatDate
 } from './dateUtils';
 import { calculateAccrualForRange } from './accrualCalculator';
-import { getRDODatesInRange, calculateVacationHoursForRange, getVacationHours } from './workScheduleUtils';
+import { getRDODatesInRange, calculateVacationHoursForRange } from './workScheduleUtils';
 
 // JPL vacation balance limits
 export const MAX_VACATION_BALANCE = 320; // Maximum accrual cap in hours
@@ -21,19 +21,26 @@ export const LOW_BALANCE_WARNING_THRESHOLD = 40; // Warning threshold (approachi
 
 /**
  * Calculate weekly balances for a date range
+ *
+ * `clampEndDate` (optional) truncates the final week so accrual, vacation usage,
+ * and the Personal Day rollover only count through that date. This lets
+ * `calculateProjectedBalance` reuse this engine for mid-week targets without
+ * over-accruing the rest of the week.
  */
 export const calculateWeeklyBalances = (
   userProfile: UserProfile,
   startDate: Date,
   endDate: Date,
   plannedVacations: PlannedVacation[],
-  holidays: Holiday[]
+  holidays: Holiday[],
+  clampEndDate?: Date
 ): WeeklyBalance[] => {
   const weeks = getWeeksInRange(startDate, endDate);
   const balances: WeeklyBalance[] = [];
   let runningBalance = userProfile.currentBalance;
   const profileStartDate = parseDate(userProfile.startDate);
   const balanceAsOfDate = parseDate(userProfile.balanceAsOfDate);
+  const balanceAsOfTs = balanceAsOfDate.getTime();
 
   // Pre-calculate holiday set for fast lookup in calculateVacationHoursForRange
   const holidayDatesSet = new Set(holidays.map(h => h.date));
@@ -45,13 +52,17 @@ export const calculateWeeklyBalances = (
   }));
 
   // Optimization: Pre-process vacations with timestamps to avoid repeated parsing in loop
+  // remainingDeduction spreads the 8-hour Personal Day credit across however many
+  // weeks it takes to consume it, so none of it is lost when a vacation starts on
+  // a free day (weekend/RDO) and the first week has fewer than 8 vacation hours.
   const processedVacations = plannedVacations.map(v => ({
     original: v,
     start: parseDate(v.startDate),
     end: parseDate(v.endDate),
     startTimestamp: parseDate(v.startDate).getTime(),
     endTimestamp: parseDate(v.endDate).getTime(),
-    startYear: parseDate(v.startDate).getFullYear()
+    startYear: parseDate(v.startDate).getFullYear(),
+    remainingDeduction: v.personalDayUsed ? 8 : 0
   }));
 
   // Identify years where the personal day was used
@@ -72,39 +83,27 @@ export const calculateWeeklyBalances = (
     const weekStartTs = weekStart.getTime();
     const weekEndTs = weekEnd.getTime();
 
+    // Truncate the final week when a clamp date is provided (projection mode)
+    const effectiveWeekEnd = clampEndDate && clampEndDate < weekEnd ? clampEndDate : weekEnd;
+
     // Calculate accrual for this week, but only if the week starts on or after the balanceAsOfDate
     // The balanceAsOfDate represents the starting balance at the beginning of that date
     let accrued = weekStart >= balanceAsOfDate
-      ? calculateAccrualForRange(profileStartDate, weekStart, weekEnd)
+      ? calculateAccrualForRange(profileStartDate, weekStart, effectiveWeekEnd)
       : 0;
 
-    // Check for year-end rollover of unused Personal Day
-    // Logic: If we are at the end of the year (week crosses year boundary or ends on Dec 31)
-    // and the personal day for that year wasn't used, add 8 hours.
-    // We check if the week contains Dec 31st of the current year.
-    // Or simpler: check if the year changes from start of week to end of week?
-    // Weeks can cross years. e.g. Dec 29 - Jan 4.
-    // If the week contains the transition, we check the year that is ending.
+    // Year-end rollover of an unused Personal Day: credit 8 hours in the week
+    // containing Dec 31. Only credit rollovers that happen on or after the
+    // balanceAsOfDate — earlier ones are already reflected in currentBalance.
     const yearStart = weekStart.getFullYear();
-    const yearEnd = weekEnd.getFullYear();
-
-    // If we cross a year boundary
-    if (yearEnd > yearStart) {
-      if (!yearsWithPersonalDay.has(yearStart)) {
-        // Add 8 hours credit for unused personal day of the previous year
-        accrued += 8;
-      }
-    } else {
-      // Also handle the case where the week ends exactly on Dec 31st (rare, but possible if weeks align)
-      // Actually getWeekEnd usually returns Saturday/Sunday.
-      // If the week ends exactly on Dec 31st, we should credit it then.
-      // But typically weeks are 7 days.
-      // If the week is Dec 25 - Dec 31.
-      if (weekEnd.getMonth() === 11 && weekEnd.getDate() === 31) {
-         if (!yearsWithPersonalDay.has(yearStart)) {
-           accrued += 8;
-         }
-      }
+    const dec31 = new Date(yearStart, 11, 31);
+    if (
+      dec31 >= weekStart &&
+      dec31 <= effectiveWeekEnd &&
+      dec31 >= balanceAsOfDate &&
+      !yearsWithPersonalDay.has(yearStart)
+    ) {
+      accrued += 8;
     }
 
     // Find vacations in this week using numeric comparisons
@@ -128,9 +127,14 @@ export const calculateWeeklyBalances = (
       const vacStart = v.start;
       const vacEnd = v.end;
 
-      // Calculate intersection of vacation and current week
-      const effectiveStart = vacStart > weekStart ? vacStart : weekStart;
-      const effectiveEnd = vacEnd < weekEnd ? vacEnd : weekEnd;
+      // Intersect the vacation with the current week, clipped to on/after the
+      // balanceAsOfDate — days before it are already reflected in currentBalance.
+      let effectiveStart = vacStart > weekStart ? vacStart : weekStart;
+      if (effectiveStart.getTime() < balanceAsOfTs) {
+        effectiveStart = balanceAsOfDate;
+      }
+      const effectiveEnd = vacEnd < effectiveWeekEnd ? vacEnd : effectiveWeekEnd;
+      if (effectiveStart > effectiveEnd) return sum;
 
       const vacationHours = calculateVacationHoursForRange(
         effectiveStart,
@@ -140,49 +144,13 @@ export const calculateWeeklyBalances = (
         holidayDatesSet
       );
 
-      // If Personal Day is used for this vacation, subtract 8 hours from the cost
-      // BUT only subtract it once per vacation.
-      // Since a vacation can span multiple weeks, we need to be careful not to subtract 8 hours *every week*.
-      // Strategy: Apply the deduction to the FIRST week of the vacation intersection?
-      // Or distribute it?
-      // Logic: The "Personal Day" replaces one day of vacation.
-      // If the vacation starts in this week, we apply the deduction.
-      // Or simpler: Check if the vacation START date is within the current week range.
-      let deduction = 0;
-      if (v.original.personalDayUsed) {
-        // Check if the vacation start date falls within this week
-        // Note: vacStart is the vacation start date.
-        // If vacStart is in [weekStart, weekEnd], apply deduction here.
-        if (vacStart >= weekStart && vacStart <= weekEnd) {
-           deduction = 8;
-        }
-      }
+      // Consume the vacation's Personal Day credit against this week's hours.
+      // Weeks are processed chronologically, so this deducts 8 hours total per
+      // vacation, starting with the first week that has vacation hours.
+      const deduction = Math.min(v.remainingDeduction, vacationHours);
+      v.remainingDeduction -= deduction;
 
-      // Ensure we don't reduce cost below 0 for this week, but technically the deduction is for the whole vacation.
-      // If the vacation is split across weeks, and the first week has only 4 hours, and second week has 36...
-      // If we deduct 8 from first week, we get -4 (capped at 0).
-      // Remaining 4 hours of deduction are lost.
-      // Ideally, the Personal Day replaces a specific day (the first day).
-      // If the first day is in this week, we deduct the hours of that day?
-      // The requirement says "reduce the 'Hours Used' by 8 hours".
-      // Assuming the Personal Day is the FIRST day, we should deduct the cost of the first day?
-      // Or just a flat 8?
-      // If I take a 4 hour day on Monday (Personal Day), cost is 0.
-      // If I take a 2 week vacation starting Monday.
-      // First week cost: 40 hours. Deduction 8. Net 32.
-      // It seems safe to deduct 8 from the week that contains the start date.
-
-      const effectiveCost = Math.max(0, vacationHours - deduction);
-
-      // Wait, if I have `vacationHours` for *this week* intersection.
-      // And I subtract 8.
-      // If vacation starts on Friday (8 hours) and continues next week.
-      // This week: 8 hours. Deduction 8. Result 0. Correct.
-      // If vacation starts Friday (4 hours) and continues.
-      // This week: 4 hours. Deduction 8. Result 0. (4 hours "wasted" deduction?)
-      // This matches typical "Personal Day" logic (use it or lose it for that day).
-
-      return sum + effectiveCost;
+      return sum + (vacationHours - deduction);
     }, 0);
 
     // Calculate ending balance and cap at maximum
@@ -259,6 +227,10 @@ export const calculateAnnualSummary = (
 /**
  * Calculate projected balance at a future date
  * Useful for validation (checking if vacation can be afforded)
+ *
+ * Runs on the same weekly engine as the calendar so the projection agrees with
+ * the displayed balances: the 320-hour cap, the Personal Day rollover, and
+ * vacations in progress at the target date are all accounted for.
  */
 export const calculateProjectedBalance = (
   userProfile: UserProfile,
@@ -266,28 +238,53 @@ export const calculateProjectedBalance = (
   plannedVacations: PlannedVacation[],
   holidays: Holiday[] = []
 ): number => {
-  const profileStartDate = parseDate(userProfile.startDate);
   const balanceAsOfDate = parseDate(userProfile.balanceAsOfDate);
 
-  // Accrue from balanceAsOfDate (when currentBalance was sampled) to the
-  // target date. Using `today` here would silently drop months of accrual
-  // whenever balanceAsOfDate is in the past, causing this projection to
-  // disagree with the calendar's weekly balances.
-  const accrued = targetDate >= balanceAsOfDate
-    ? calculateAccrualForRange(profileStartDate, balanceAsOfDate, targetDate)
-    : 0;
+  if (targetDate < balanceAsOfDate) {
+    return userProfile.currentBalance;
+  }
 
-  // Subtract every planned vacation ending on or before the target date.
-  const used = plannedVacations
-    .filter(vacation => {
-      const vacEnd = parseDate(vacation.endDate);
-      return vacEnd <= targetDate;
-    })
-    .reduce((sum, v) => {
-      const vacationHours = getVacationHours(v, userProfile.workSchedule, holidays);
-      const deduction = v.personalDayUsed ? 8 : 0;
-      return sum + Math.max(0, vacationHours - deduction);
-    }, 0);
+  const balances = calculateWeeklyBalances(
+    userProfile,
+    balanceAsOfDate,
+    targetDate,
+    plannedVacations,
+    holidays,
+    targetDate
+  );
 
-  return userProfile.currentBalance + accrued - used;
+  return balances.length > 0
+    ? balances[balances.length - 1]!.endingBalance
+    : userProfile.currentBalance;
+};
+
+/**
+ * Find the lowest projected weekly balance across a forecast window.
+ * Used by affordability checks: a new vacation is only affordable if the
+ * balance never dips below zero at any later point — not just at the
+ * vacation's own end date (a later planned vacation could otherwise be
+ * silently pushed negative).
+ */
+export const calculateMinimumProjectedBalance = (
+  userProfile: UserProfile,
+  startDate: Date,
+  endDate: Date,
+  plannedVacations: PlannedVacation[],
+  holidays: Holiday[]
+): number => {
+  const balances = calculateWeeklyBalances(
+    userProfile,
+    startDate,
+    endDate,
+    plannedVacations,
+    holidays
+  );
+
+  let minBalance = userProfile.currentBalance;
+  for (const week of balances) {
+    if (week.endingBalance < minBalance) {
+      minBalance = week.endingBalance;
+    }
+  }
+  return minBalance;
 };

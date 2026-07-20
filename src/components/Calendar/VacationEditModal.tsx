@@ -9,6 +9,7 @@ interface VacationEditModalProps {
   isOpen: boolean;
   workSchedule: WorkSchedule;
   holidays: Holiday[];
+  allVacations: PlannedVacation[];
   onSave: (id: string, updates: Partial<PlannedVacation>) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
@@ -23,6 +24,7 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
   isOpen,
   workSchedule,
   holidays,
+  allVacations,
   onSave,
   onDelete,
   onClose,
@@ -85,6 +87,38 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
       return;
     }
 
+    // Reject date changes that overlap another vacation — overlapping vacations
+    // would double-charge the shared days in the balance forecast.
+    const newStart = parseDate(startDate);
+    const newEnd = parseDate(endDate);
+    const overlap = allVacations.find(v => {
+      if (v.id === vacation.id) return false;
+      return newStart <= parseDate(v.endDate) && newEnd >= parseDate(v.startDate);
+    });
+    if (overlap) {
+      setError(
+        `These dates overlap another vacation (${overlap.startDate} to ${overlap.endDate}). Adjust the dates or delete the other vacation first.`
+      );
+      return;
+    }
+
+    // Only one Personal Day per calendar year
+    if (personalDayUsed) {
+      const year = newStart.getFullYear();
+      const personalDayConflict = allVacations.find(
+        v =>
+          v.id !== vacation.id &&
+          v.personalDayUsed &&
+          parseDate(v.startDate).getFullYear() === year
+      );
+      if (personalDayConflict) {
+        setError(
+          `The Personal Day for ${year} is already applied to the vacation starting ${personalDayConflict.startDate}. Only one Personal Day can be used per year.`
+        );
+        return;
+      }
+    }
+
     // Check affordability, excluding the current vacation from the calculation
     const { canAfford, projectedBalance } = canAffordVacation({
       startDate,
@@ -94,7 +128,7 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
 
     if (!canAfford) {
       setError(
-        `Cannot afford this change. Need ${hours}h, will have ${projectedBalance.toFixed(
+        `Cannot afford this change. Need ${hours}h; the projected balance would drop to ${projectedBalance.toFixed(
           2
         )}h`
       );
@@ -212,20 +246,6 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
               />
               Use Personal Day (8h credit)
             </label>
-            {/* Note: In a real implementation, we would want to disable this if the personal day
-                was already used for another vacation in the same year.
-                For now, we rely on the user or subsequent validation.
-                But the plan mentioned validation logic.
-                To implement validation properly, we need the list of all vacations passed as props.
-                Currently we don't have it. We can add it or just trust the backend logic/user.
-                The plan step said: "Disable the checkbox if a Personal Day has already been used in the vacation's year"
-                But I don't have access to all vacations here.
-                I will skip the strict disabling for now as it requires prop drilling changes,
-                and rely on the "Hours needed" calculation to reflect it.
-                Wait, I can't easily validate without the full list.
-                I'll stick to the basic toggle for now as per the "Usage Constraints" discussion
-                where the user said "It should be easy enough to scan...".
-            */}
           </div>
 
           <div className="hours-estimate" aria-live="polite">

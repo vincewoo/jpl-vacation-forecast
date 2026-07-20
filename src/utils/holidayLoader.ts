@@ -8,6 +8,16 @@ import { Holiday, ScheduleType } from '../types';
  * @param scheduleType Optional work schedule type to filter holidays
  * @returns Array of holidays without hours (hours will be added based on work schedule)
  */
+/**
+ * Years for which holiday data is defined in holidays.json
+ */
+export const getAvailableHolidayYears = (): number[] => {
+  return Object.keys(holidayData.holidays)
+    .map(Number)
+    .filter(year => !Number.isNaN(year))
+    .sort((a, b) => a - b);
+};
+
 export const getHolidaysForYearRange = (
   startYear: number,
   endYear: number,

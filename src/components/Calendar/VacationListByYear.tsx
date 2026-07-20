@@ -29,6 +29,9 @@ const VacationListByYear: React.FC<VacationListByYearProps> = ({
   onEdit,
   onDelete,
 }) => {
+  // Declared before the early return below — hooks must run on every render
+  const [pastCollapsed, setPastCollapsed] = useState(true);
+
   // Group vacations by status (upcoming/past), then by year within each
   const groupedVacations = useMemo(() => {
     if (vacations.length === 0) return [];
@@ -101,6 +104,14 @@ const VacationListByYear: React.FC<VacationListByYearProps> = ({
     return days === 1 ? '1 day' : `${days} days`;
   };
 
+  // Net cost including the Personal Day credit, matching the edit modal and
+  // the balance forecast
+  const getDisplayHours = (vacation: PlannedVacation): string => {
+    const rawHours = getVacationHours(vacation, workSchedule, holidays);
+    const hours = vacation.personalDayUsed ? Math.max(0, rawHours - 8) : rawHours;
+    return `${hours.toFixed(1)}h`;
+  };
+
   if (vacations.length === 0) {
     return null;
   }
@@ -128,7 +139,7 @@ const VacationListByYear: React.FC<VacationListByYearProps> = ({
                 {vacation.description || <span className="no-description">—</span>}
               </td>
               <td className="vacation-duration">{getDuration(vacation)}</td>
-              <td className="vacation-hours">{getVacationHours(vacation, workSchedule, holidays).toFixed(1)}h</td>
+              <td className="vacation-hours">{getDisplayHours(vacation)}</td>
               <td className="vacation-actions">
                 <button
                   onClick={() => onEdit(vacation)}
@@ -151,8 +162,6 @@ const VacationListByYear: React.FC<VacationListByYearProps> = ({
       </table>
     </div>
   );
-
-  const [pastCollapsed, setPastCollapsed] = useState(true);
 
   return (
     <div className="vacation-list-by-year">

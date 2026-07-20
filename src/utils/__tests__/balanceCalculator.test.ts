@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   calculateWeeklyBalances,
   calculateProjectedBalance,
+  calculateMinimumProjectedBalance,
   calculateAnnualSummary,
   MAX_VACATION_BALANCE,
 } from '../balanceCalculator';
@@ -77,6 +78,61 @@ describe('calculateProjectedBalance', () => {
     );
     // Using the Personal Day costs 8 fewer hours, so the projected balance is 8 higher.
     expect(withPersonalDay - withoutPersonalDay).toBe(8);
+  });
+
+  it('respects the 320-hour cap (regression: projection used to accrue past it)', () => {
+    const profile: UserProfile = { ...baseProfile, currentBalance: MAX_VACATION_BALANCE };
+    const target = new Date(2026, 11, 27); // ~1 year at the cap
+    const projected = calculateProjectedBalance(profile, target, [], []);
+    expect(projected).toBe(MAX_VACATION_BALANCE);
+  });
+
+  it('counts the in-progress portion of a vacation straddling the target date', () => {
+    // Two-week vacation; target falls at the end of its first week. The first
+    // week's 40 hours are already spent by then and must be subtracted.
+    const vacations: PlannedVacation[] = [
+      { id: '1', startDate: '2026-02-02', endDate: '2026-02-13' },
+    ];
+    const target = new Date(2026, 1, 8); // Sunday ending the first vacation week
+    const withVacation = calculateProjectedBalance(baseProfile, target, vacations, []);
+    const baseline = calculateProjectedBalance(baseProfile, target, [], []);
+    expect(baseline - withVacation).toBe(40);
+  });
+});
+
+describe('calculateMinimumProjectedBalance', () => {
+  it('catches a later planned vacation being pushed negative (end-date check alone misses it)', () => {
+    const profile: UserProfile = { ...baseProfile, currentBalance: 0 };
+    const vacations: PlannedVacation[] = [
+      { id: 'aug', startDate: '2026-08-03', endDate: '2026-08-14' }, // 80 hrs
+      { id: 'dec', startDate: '2026-11-30', endDate: '2026-12-11' }, // 80 hrs
+    ];
+
+    // At the August vacation's end date the balance is still positive...
+    const atAugustEnd = calculateProjectedBalance(profile, new Date(2026, 7, 16), vacations, []);
+    expect(atAugustEnd).toBeGreaterThanOrEqual(0);
+
+    // ...but the December vacation drives the balance negative later, which
+    // the minimum-balance check must surface.
+    const minBalance = calculateMinimumProjectedBalance(
+      profile,
+      new Date(2026, 0, 5),
+      new Date(2026, 11, 27),
+      vacations,
+      []
+    );
+    expect(minBalance).toBeLessThan(0);
+  });
+
+  it('returns a non-negative minimum when the plan is affordable', () => {
+    const minBalance = calculateMinimumProjectedBalance(
+      baseProfile,
+      new Date(2026, 0, 5),
+      new Date(2026, 11, 27),
+      [{ id: '1', startDate: '2026-06-15', endDate: '2026-06-19' }],
+      []
+    );
+    expect(minBalance).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -198,6 +254,47 @@ describe('calculateWeeklyBalances', () => {
     const otherWeek = balances.find(b => b.weekStartDate === '2026-08-03')!;
     // No bonus 8 hours on rollover — accruals should be roughly equal.
     expect(yearEndWeek.accrued).toBeCloseTo(otherWeek.accrued, 1);
+  });
+
+  it('does not lose the Personal Day credit when a vacation starts on a weekend', () => {
+    // Vacation starts Saturday: its first week (Mon Feb 2 – Sun Feb 8) contains
+    // zero vacation work-hours, so the 8-hour credit must carry into the next
+    // week instead of evaporating against the empty first week.
+    const vacation: PlannedVacation = {
+      id: '1',
+      startDate: '2026-02-07', // Saturday
+      endDate: '2026-02-13',   // Friday (Mon-Fri = 40 hrs of workdays)
+      personalDayUsed: true,
+    };
+    const balances = calculateWeeklyBalances(
+      baseProfile,
+      new Date(2026, 1, 1),
+      new Date(2026, 1, 28),
+      [vacation],
+      []
+    );
+    const totalUsed = balances.reduce((sum, b) => sum + b.used, 0);
+    expect(totalUsed).toBe(32); // 40 - 8, credit fully applied
+  });
+
+  it('does not credit a rollover that happened before balanceAsOfDate', () => {
+    // balanceAsOfDate is Jan 1, 2026: the 2025 Personal Day rollover (Dec 31,
+    // 2025) is already baked into currentBalance and must not be re-credited
+    // in the first forecast week (Mon Dec 29, 2025 – Sun Jan 4, 2026).
+    const profile: UserProfile = {
+      ...baseProfile,
+      balanceAsOfDate: '2026-01-01',
+    };
+    const balances = calculateWeeklyBalances(
+      profile,
+      new Date(2026, 0, 1),
+      new Date(2026, 0, 31),
+      [],
+      []
+    );
+    const firstWeek = balances[0]!;
+    expect(firstWeek.weekStartDate).toBe('2025-12-29');
+    expect(firstWeek.accrued).toBe(0);
   });
 
   it('respects personalDayUsedInStartYear and skips rollover for the starting year', () => {
