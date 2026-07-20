@@ -44,6 +44,34 @@ export class StorageService {
     if (wasCloudSync && mode === 'localStorage') {
       this.cleanupFirebaseListeners();
     }
+
+    // If switching TO cloud sync, attach Firebase listeners for every key that
+    // already has local subscribers. Without this, components that mounted
+    // before sign-in (the normal case) never receive real-time updates from
+    // other devices until a full page reload.
+    if (mode === 'cloud-sync' && this.userId) {
+      this.listeners.forEach((_, key) => {
+        if (!this.unsubscribers.has(key)) {
+          this.setupFirebaseListener(key);
+        }
+      });
+    }
+  }
+
+  /**
+   * Timestamp bookkeeping for last-writer-wins sync decisions.
+   * Stored alongside each key in localStorage.
+   */
+  private timestampKey(key: string): string {
+    return `${key}::updatedAt`;
+  }
+
+  private getLocalTimestamp(key: string): string | null {
+    try {
+      return window.localStorage.getItem(this.timestampKey(key));
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -95,9 +123,12 @@ export class StorageService {
    * Write value to storage
    */
   async set<T>(key: string, value: T): Promise<void> {
+    const updatedAt = new Date().toISOString();
+
     // Always write to localStorage first (offline fallback)
     try {
       window.localStorage.setItem(key, JSON.stringify(value));
+      window.localStorage.setItem(this.timestampKey(key), updatedAt);
     } catch (error) {
       logError(`Error writing ${key} to localStorage`, error);
     }
@@ -110,7 +141,7 @@ export class StorageService {
           const docRef = doc(db, 'users', this.userId, 'data', key);
           await setDoc(docRef, {
             value,
-            updatedAt: new Date().toISOString(),
+            updatedAt,
           });
         }
       } catch (error) {
@@ -184,11 +215,13 @@ export class StorageService {
             continue;
           }
 
+          const updatedAt = new Date().toISOString();
           const docRef = doc(db, 'users', this.userId, 'data', key);
           await setDoc(docRef, {
             value,
-            updatedAt: new Date().toISOString(),
+            updatedAt,
           });
+          window.localStorage.setItem(this.timestampKey(key), updatedAt);
         }
       } catch (error) {
         logError(`Error syncing ${key} to Firebase`, error);
@@ -199,8 +232,15 @@ export class StorageService {
   /**
    * Load data from Firebase to localStorage
    * Used when signing in on a new device
+   *
+   * Last-writer-wins: if the local copy of a key has a newer timestamp than the
+   * cloud copy (e.g. the user made edits before signing in), the local copy is
+   * kept and pushed to the cloud instead of being overwritten with stale data.
+   *
+   * @returns The keys that exist in the cloud. Callers can push the remaining
+   *          keys up with syncToCloud.
    */
-  async syncFromCloud(keys: string[]): Promise<void> {
+  async syncFromCloud(keys: string[]): Promise<string[]> {
     if (this.mode !== 'cloud-sync' || !this.userId) {
       throw new Error('Cloud sync not enabled');
     }
@@ -210,13 +250,17 @@ export class StorageService {
       throw new Error('Firebase not configured');
     }
 
+    const foundInCloud: string[] = [];
+
     for (const key of keys) {
       try {
         const docRef = doc(db, 'users', this.userId, 'data', key);
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
+          foundInCloud.push(key);
           const data = docSnap.data();
           const value = data.value;
+          const cloudUpdatedAt: string | undefined = data.updatedAt;
 
           // Validate
           const validator = this.validators.get(key);
@@ -225,13 +269,28 @@ export class StorageService {
             continue;
           }
 
+          // Keep the newer copy. ISO-8601 timestamps compare correctly as strings.
+          const localUpdatedAt = this.getLocalTimestamp(key);
+          if (localUpdatedAt && cloudUpdatedAt && localUpdatedAt > cloudUpdatedAt) {
+            const localItem = window.localStorage.getItem(key);
+            if (localItem !== null) {
+              await this.set(key, JSON.parse(localItem));
+              continue;
+            }
+          }
+
           window.localStorage.setItem(key, JSON.stringify(value));
+          if (cloudUpdatedAt) {
+            window.localStorage.setItem(this.timestampKey(key), cloudUpdatedAt);
+          }
           this.notifyListeners(key, value);
         }
       } catch (error) {
         logError(`Error loading ${key} from Firebase`, error);
       }
     }
+
+    return foundInCloud;
   }
 
   /**
@@ -257,8 +316,11 @@ export class StorageService {
             return;
           }
 
-          // Update localStorage
+          // Update localStorage (and keep the timestamp bookkeeping in sync)
           window.localStorage.setItem(key, JSON.stringify(value));
+          if (data.updatedAt) {
+            window.localStorage.setItem(this.timestampKey(key), data.updatedAt);
+          }
 
           // Notify listeners
           this.notifyListeners(key, value);

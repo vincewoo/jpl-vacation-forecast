@@ -1,5 +1,5 @@
 import { WorkSchedule, Holiday, PlannedVacation } from '../types';
-import { parseDate, formatDate, getDatesInRange } from './dateUtils';
+import { parseDate, formatDate, dateToInteger, parseDateToInteger } from './dateUtils';
 import { isWeekend, isRDO, calculateVacationHoursForRange } from './workScheduleUtils';
 
 export interface VacationRecommendation {
@@ -20,20 +20,35 @@ export interface VacationRecommendation {
 }
 
 /**
- * Check if a date is a holiday
+ * Shared per-run lookups. Built once per generateVacationRecommendations call
+ * so the thousands of candidate evaluations do O(1) holiday lookups instead of
+ * scanning the holiday array and re-formatting dates.
  */
-const isHoliday = (date: Date, holidays: Holiday[]): boolean => {
-  const dateStr = formatDate(date);
-  return holidays.some(h => h.date === dateStr);
+interface RecommenderContext {
+  workSchedule: WorkSchedule;
+  holidayInts: Set<number>; // YYYYMMDD integers
+  holidayNameByInt: Map<number, string>;
+  today: Date;
+}
+
+const buildContext = (workSchedule: WorkSchedule, holidays: Holiday[]): RecommenderContext => {
+  const holidayInts = new Set<number>();
+  const holidayNameByInt = new Map<number, string>();
+  for (const h of holidays) {
+    const key = parseDateToInteger(h.date);
+    holidayInts.add(key);
+    holidayNameByInt.set(key, h.name);
+  }
+  return { workSchedule, holidayInts, holidayNameByInt, today: new Date() };
 };
 
 /**
  * Check if a day is a free day (weekend, RDO, or holiday)
  */
-const isFreeDayOrHoliday = (date: Date, workSchedule: WorkSchedule, holidays: Holiday[]): boolean => {
+const isFreeDayOrHoliday = (date: Date, ctx: RecommenderContext): boolean => {
   if (isWeekend(date)) return true;
-  if (isRDO(date, workSchedule)) return true;
-  return isHoliday(date, holidays);
+  if (isRDO(date, ctx.workSchedule)) return true;
+  return ctx.holidayInts.has(dateToInteger(date));
 };
 
 /**
@@ -42,20 +57,19 @@ const isFreeDayOrHoliday = (date: Date, workSchedule: WorkSchedule, holidays: Ho
 const isBracketedVacation = (
   startDate: Date,
   endDate: Date,
-  workSchedule: WorkSchedule,
-  holidays: Holiday[]
+  ctx: RecommenderContext
 ): boolean => {
   // Check if start date is a free day with a workday before it
   const dayBeforeStart = new Date(startDate);
   dayBeforeStart.setDate(dayBeforeStart.getDate() - 1);
-  const startsOnFreeDayAfterWorkday = isFreeDayOrHoliday(startDate, workSchedule, holidays) &&
-                                      !isFreeDayOrHoliday(dayBeforeStart, workSchedule, holidays);
+  const startsOnFreeDayAfterWorkday = isFreeDayOrHoliday(startDate, ctx) &&
+                                      !isFreeDayOrHoliday(dayBeforeStart, ctx);
 
   // Check if end date is a free day with a workday after it
   const dayAfterEnd = new Date(endDate);
   dayAfterEnd.setDate(dayAfterEnd.getDate() + 1);
-  const endsOnFreeDayBeforeWorkday = isFreeDayOrHoliday(endDate, workSchedule, holidays) &&
-                                     !isFreeDayOrHoliday(dayAfterEnd, workSchedule, holidays);
+  const endsOnFreeDayBeforeWorkday = isFreeDayOrHoliday(endDate, ctx) &&
+                                     !isFreeDayOrHoliday(dayAfterEnd, ctx);
 
   return startsOnFreeDayAfterWorkday && endsOnFreeDayBeforeWorkday;
 };
@@ -96,36 +110,27 @@ const calculateScore = (
 };
 
 /**
- * Get holiday name for a date
- */
-const getHolidayName = (date: Date, holidays: Holiday[]): string | null => {
-  const dateStr = formatDate(date);
-  const holiday = holidays.find(h => h.date === dateStr);
-  return holiday ? holiday.name : null;
-};
-
-/**
  * Count free days in a range
  */
 const countFreeDays = (
   startDate: Date,
   endDate: Date,
-  workSchedule: WorkSchedule,
-  holidays: Holiday[]
+  ctx: RecommenderContext
 ): { weekends: number; holidays: number; rdos: number } => {
-  const dates = getDatesInRange(startDate, endDate);
   let weekends = 0;
   let holidayCount = 0;
   let rdos = 0;
 
-  for (const date of dates) {
+  const date = new Date(startDate);
+  while (date <= endDate) {
     if (isWeekend(date)) {
       weekends++;
-    } else if (isHoliday(date, holidays)) {
+    } else if (ctx.holidayInts.has(dateToInteger(date))) {
       holidayCount++;
-    } else if (isRDO(date, workSchedule)) {
+    } else if (isRDO(date, ctx.workSchedule)) {
       rdos++;
     }
+    date.setDate(date.getDate() + 1);
   }
 
   return { weekends, holidays: holidayCount, rdos };
@@ -138,7 +143,7 @@ const generateContext = (
   startDate: Date,
   endDate: Date,
   freeDays: { weekends: number; holidays: number; rdos: number },
-  holidays: Holiday[]
+  ctx: RecommenderContext
 ): string => {
   const parts: string[] = [];
 
@@ -148,10 +153,10 @@ const generateContext = (
   const dayAfter = new Date(endDate);
   dayAfter.setDate(dayAfter.getDate() + 1);
 
-  const holidayBefore = getHolidayName(dayBefore, holidays);
-  const holidayAfter = getHolidayName(dayAfter, holidays);
-  const holidayOnStart = getHolidayName(startDate, holidays);
-  const holidayOnEnd = getHolidayName(endDate, holidays);
+  const holidayBefore = ctx.holidayNameByInt.get(dateToInteger(dayBefore)) ?? null;
+  const holidayAfter = ctx.holidayNameByInt.get(dateToInteger(dayAfter)) ?? null;
+  const holidayOnStart = ctx.holidayNameByInt.get(dateToInteger(startDate)) ?? null;
+  const holidayOnEnd = ctx.holidayNameByInt.get(dateToInteger(endDate)) ?? null;
 
   if (holidayBefore) {
     parts.push(`${holidayBefore} on ${formatDate(dayBefore)}`);
@@ -182,15 +187,78 @@ const generateContext = (
 };
 
 /**
+ * Evaluate one candidate date range. Returns null if it doesn't meet the
+ * minimum efficiency threshold.
+ */
+const buildRecommendation = (
+  id: string,
+  startDate: Date,
+  endDate: Date,
+  totalDays: number,
+  ctx: RecommenderContext,
+  minEfficiency: number
+): VacationRecommendation | null => {
+  const vacationHours = calculateVacationHoursForRange(
+    startDate,
+    endDate,
+    ctx.workSchedule,
+    [],
+    undefined,
+    ctx.holidayInts
+  );
+
+  // Calculate efficiency
+  let efficiency: number;
+  if (vacationHours === 0) {
+    // All free days - infinitely efficient!
+    // Only boost efficiency for 4+ day periods (e.g., long holiday weekends)
+    // 3-day weekends are nice but shouldn't outrank efficient work-day vacations
+    if (totalDays >= 4) {
+      efficiency = 999;
+    } else {
+      // Short free periods get a good but not infinite efficiency
+      efficiency = 10;
+    }
+  } else {
+    // Calculate efficiency as: total days off / equivalent work days
+    // Use standard work day hours (9 for 9/80, 8 for 5/40)
+    // This properly accounts for non-RDO Fridays (8hrs) counting as 0.89 days on 9/80
+    const standardHoursPerDay = ctx.workSchedule.type === '9/80' ? 9 : 8;
+    const equivalentWorkDays = vacationHours / standardHoursPerDay;
+    efficiency = totalDays / equivalentWorkDays;
+  }
+
+  if (efficiency < minEfficiency) return null;
+
+  const freeDays = countFreeDays(startDate, endDate, ctx);
+  const context = generateContext(startDate, endDate, freeDays, ctx);
+  const isBracketed = isBracketedVacation(startDate, endDate, ctx);
+  const score = calculateScore(efficiency, isBracketed, totalDays, vacationHours);
+
+  return {
+    id,
+    startDate: formatDate(startDate),
+    endDate: formatDate(endDate),
+    totalDays,
+    vacationHours,
+    efficiency,
+    score,
+    isBracketed,
+    context,
+    freeDays
+  };
+};
+
+/**
  * Find vacation opportunities around a specific anchor date (holiday, RDO, etc.)
  */
 const findOpportunitiesAroundDate = (
   anchorDate: Date,
-  workSchedule: WorkSchedule,
-  holidays: Holiday[],
+  ctx: RecommenderContext,
   minEfficiency: number = 1.0
 ): VacationRecommendation[] => {
   const recommendations: VacationRecommendation[] = [];
+  const anchorKey = formatDate(anchorDate);
 
   // Try different vacation lengths: 1-14 days (supports up to ~2.5 week vacations)
   const maxWorkDays = 14;
@@ -201,57 +269,17 @@ const findOpportunitiesAroundDate = (
     startDate.setDate(startDate.getDate() - daysBefore);
 
     // Skip if start date is in the past
-    if (startDate < new Date()) continue;
+    if (startDate < ctx.today) continue;
 
-    const vacationHours = calculateVacationHoursForRange(
+    const rec = buildRecommendation(
+      `before-${anchorKey}-${daysBefore}`,
       startDate,
       anchorDate,
-      workSchedule,
-      holidays
+      daysBefore + 1,
+      ctx,
+      minEfficiency
     );
-
-    const totalDays = daysBefore + 1;
-
-    // Calculate efficiency
-    let efficiency: number;
-    if (vacationHours === 0) {
-      // All free days - infinitely efficient!
-      // Only boost efficiency for 4+ day periods (e.g., long holiday weekends)
-      // 3-day weekends are nice but shouldn't outrank efficient work-day vacations
-      if (totalDays >= 4) {
-        efficiency = 999;
-      } else {
-        // Short free periods get a good but not infinite efficiency
-        efficiency = 10;
-      }
-    } else {
-      // Calculate efficiency as: total days off / equivalent work days
-      // Use standard work day hours (9 for 9/80, 8 for 5/40)
-      // This properly accounts for non-RDO Fridays (8hrs) counting as 0.89 days on 9/80
-      const standardHoursPerDay = workSchedule.type === '9/80' ? 9 : 8;
-      const equivalentWorkDays = vacationHours / standardHoursPerDay;
-      efficiency = totalDays / equivalentWorkDays;
-    }
-
-    if (efficiency >= minEfficiency) {
-      const freeDays = countFreeDays(startDate, anchorDate, workSchedule, holidays);
-      const context = generateContext(startDate, anchorDate, freeDays, holidays);
-      const isBracketed = isBracketedVacation(startDate, anchorDate, workSchedule, holidays);
-      const score = calculateScore(efficiency, isBracketed, totalDays, vacationHours);
-
-      recommendations.push({
-        id: `before-${formatDate(anchorDate)}-${daysBefore}`,
-        startDate: formatDate(startDate),
-        endDate: formatDate(anchorDate),
-        totalDays,
-        vacationHours,
-        efficiency,
-        score,
-        isBracketed,
-        context,
-        freeDays
-      });
-    }
+    if (rec) recommendations.push(rec);
   }
 
   // Try extending after the anchor
@@ -259,114 +287,39 @@ const findOpportunitiesAroundDate = (
     const endDate = new Date(anchorDate);
     endDate.setDate(endDate.getDate() + daysAfter);
 
-    const vacationHours = calculateVacationHoursForRange(
+    const rec = buildRecommendation(
+      `after-${anchorKey}-${daysAfter}`,
       anchorDate,
       endDate,
-      workSchedule,
-      holidays
+      daysAfter + 1,
+      ctx,
+      minEfficiency
     );
-
-    const totalDays = daysAfter + 1;
-
-    // Calculate efficiency
-    let efficiency: number;
-    if (vacationHours === 0) {
-      // All free days - infinitely efficient!
-      // Only boost efficiency for 4+ day periods (e.g., long holiday weekends)
-      // 3-day weekends are nice but shouldn't outrank efficient work-day vacations
-      if (totalDays >= 4) {
-        efficiency = 999;
-      } else {
-        // Short free periods get a good but not infinite efficiency
-        efficiency = 10;
-      }
-    } else {
-      // Calculate efficiency as: total days off / equivalent work days
-      const standardHoursPerDay = workSchedule.type === '9/80' ? 9 : 8;
-      const equivalentWorkDays = vacationHours / standardHoursPerDay;
-      efficiency = totalDays / equivalentWorkDays;
-    }
-
-    if (efficiency >= minEfficiency) {
-      const freeDays = countFreeDays(anchorDate, endDate, workSchedule, holidays);
-      const context = generateContext(anchorDate, endDate, freeDays, holidays);
-      const isBracketed = isBracketedVacation(anchorDate, endDate, workSchedule, holidays);
-      const score = calculateScore(efficiency, isBracketed, totalDays, vacationHours);
-
-      recommendations.push({
-        id: `after-${formatDate(anchorDate)}-${daysAfter}`,
-        startDate: formatDate(anchorDate),
-        endDate: formatDate(endDate),
-        totalDays,
-        vacationHours,
-        efficiency,
-        score,
-        isBracketed,
-        context,
-        freeDays
-      });
-    }
+    if (rec) recommendations.push(rec);
   }
 
   // Try wrapping around the anchor (before and after)
   // Allow up to 9 days on each side for ~2.5 week vacations (9 + 9 + 1 = 19 days max)
   for (let daysBefore = 1; daysBefore <= 9; daysBefore++) {
+    const startDate = new Date(anchorDate);
+    startDate.setDate(startDate.getDate() - daysBefore);
+
+    // Skip if start date is in the past
+    if (startDate < ctx.today) continue;
+
     for (let daysAfter = 1; daysAfter <= 9; daysAfter++) {
-      const startDate = new Date(anchorDate);
-      startDate.setDate(startDate.getDate() - daysBefore);
       const endDate = new Date(anchorDate);
       endDate.setDate(endDate.getDate() + daysAfter);
 
-      // Skip if start date is in the past
-      if (startDate < new Date()) continue;
-
-      const vacationHours = calculateVacationHoursForRange(
+      const rec = buildRecommendation(
+        `around-${anchorKey}-${daysBefore}-${daysAfter}`,
         startDate,
         endDate,
-        workSchedule,
-        holidays
+        daysBefore + daysAfter + 1,
+        ctx,
+        minEfficiency
       );
-
-      const totalDays = daysBefore + daysAfter + 1;
-
-      // Calculate efficiency
-      let efficiency: number;
-      if (vacationHours === 0) {
-        // All free days - infinitely efficient!
-        // Only boost efficiency for 4+ day periods (e.g., long holiday weekends)
-        // 3-day weekends are nice but shouldn't outrank efficient work-day vacations
-        if (totalDays >= 4) {
-          efficiency = 999;
-        } else {
-          // Short free periods get a good but not infinite efficiency
-          efficiency = 10;
-        }
-      } else {
-        // Calculate efficiency as: total days off / equivalent work days
-        const standardHoursPerDay = workSchedule.type === '9/80' ? 9 : 8;
-        const equivalentWorkDays = vacationHours / standardHoursPerDay;
-        efficiency = totalDays / equivalentWorkDays;
-      }
-
-      if (efficiency >= minEfficiency) {
-        const freeDays = countFreeDays(startDate, endDate, workSchedule, holidays);
-        const context = generateContext(startDate, endDate, freeDays, holidays);
-        const isBracketed = isBracketedVacation(startDate, endDate, workSchedule, holidays);
-        const score = calculateScore(efficiency, isBracketed, totalDays, vacationHours);
-
-        recommendations.push({
-          id: `around-${formatDate(anchorDate)}-${daysBefore}-${daysAfter}`,
-          startDate: formatDate(startDate),
-          endDate: formatDate(endDate),
-          totalDays,
-          vacationHours,
-          efficiency,
-          score,
-          isBracketed,
-          context,
-          freeDays
-        });
-      }
+      if (rec) recommendations.push(rec);
     }
   }
 
@@ -407,7 +360,7 @@ const findRDOsInRange = (
  * @param endDate End of period to search (defaults to 1 year from now)
  * @param existingVacations Already planned vacations to avoid
  * @param maxRecommendations Maximum number of recommendations to return
- * @returns Top vacation recommendations sorted by efficiency
+ * @returns Top vacation recommendations sorted by composite score
  */
 export const generateVacationRecommendations = (
   workSchedule: WorkSchedule,
@@ -417,6 +370,7 @@ export const generateVacationRecommendations = (
   existingVacations: PlannedVacation[] = [],
   maxRecommendations: number = 10
 ): VacationRecommendation[] => {
+  const ctx = buildContext(workSchedule, holidays);
   const allRecommendations: VacationRecommendation[] = [];
 
   // Find all anchor dates (holidays and RDOs)
@@ -437,10 +391,8 @@ export const generateVacationRecommendations = (
   // Add weekends (look for long weekends)
   const currentDate = new Date(startDate);
   while (currentDate <= endDate) {
-    if (currentDate.getDay() === 5) { // Fridays
-      anchorDates.push(new Date(currentDate));
-    }
-    if (currentDate.getDay() === 1) { // Mondays
+    const day = currentDate.getDay();
+    if (day === 5 || day === 1) { // Fridays and Mondays
       anchorDates.push(new Date(currentDate));
     }
     currentDate.setDate(currentDate.getDate() + 1);
@@ -450,8 +402,7 @@ export const generateVacationRecommendations = (
   for (const anchor of anchorDates) {
     const opportunities = findOpportunitiesAroundDate(
       anchor,
-      workSchedule,
-      holidays,
+      ctx,
       1.5 // Minimum efficiency threshold: 1.5x value (e.g., 9 days off for 6 work days = 1.5x)
     );
     allRecommendations.push(...opportunities);
@@ -488,29 +439,4 @@ export const generateVacationRecommendations = (
 
   // Return top N
   return sorted.slice(0, maxRecommendations);
-};
-
-/**
- * Test the recommender with sample data
- */
-export const testRecommender = () => {
-  const workSchedule: WorkSchedule = { type: '9/80' };
-  const holidays: Holiday[] = [
-    { name: 'Thanksgiving', date: '2026-11-26', hours: 9 },
-    { name: 'Day After Thanksgiving', date: '2026-11-25', hours: 9 },
-    { name: 'Christmas', date: '2026-12-24', hours: 9 },
-    { name: 'Christmas', date: '2026-12-25', hours: 9 }
-  ];
-
-  const startDate = new Date('2026-01-01');
-  const endDate = new Date('2026-12-31');
-
-  const recommendations = generateVacationRecommendations(
-    workSchedule,
-    holidays,
-    startDate,
-    endDate
-  );
-
-  return recommendations;
 };

@@ -6,7 +6,7 @@ import {
   WeeklyBalance,
   AnnualSummary
 } from '../types';
-import { calculateWeeklyBalances, calculateAnnualSummary, calculateProjectedBalance } from '../utils/balanceCalculator';
+import { calculateWeeklyBalances, calculateAnnualSummary, calculateMinimumProjectedBalance } from '../utils/balanceCalculator';
 import { parseDate } from '../utils/dateUtils';
 import { useLocalStorage } from './useLocalStorage';
 import {
@@ -80,43 +80,49 @@ export const useVacationCalculator = () => {
   }, [weeklyBalances]);
 
   // CRUD operations for planned vacations
+  // Functional updates so rapid successive changes (e.g. an incoming cloud-sync
+  // update racing a local edit) can't overwrite each other via stale closures.
   const addPlannedVacation = (vacation: Omit<PlannedVacation, 'id'>) => {
     const newVacation: PlannedVacation = {
       ...vacation,
       id: crypto.randomUUID(),
     };
-    setPlannedVacations([...plannedVacations, newVacation]);
+    setPlannedVacations(prev => [...prev, newVacation]);
   };
 
   const updatePlannedVacation = (id: string, updates: Partial<PlannedVacation>) => {
-    setPlannedVacations(
-      plannedVacations.map(v => (v.id === id ? { ...v, ...updates } : v))
+    setPlannedVacations(prev =>
+      prev.map(v => (v.id === id ? { ...v, ...updates } : v))
     );
   };
 
   const deletePlannedVacation = (id: string) => {
-    setPlannedVacations(plannedVacations.filter(v => v.id !== id));
+    setPlannedVacations(prev => prev.filter(v => v.id !== id));
   };
 
   // Validation helper - check if a vacation can be afforded
   // If excludeVacationId is provided, that vacation is excluded from the calculation
   // (useful when editing an existing vacation)
+  //
+  // Affordability means the projected balance never dips below zero anywhere in
+  // the forecast with the candidate vacation included — checking only the
+  // candidate's end date would let it silently push a later planned vacation
+  // negative.
   const canAffordVacation = (
     vacation: Omit<PlannedVacation, 'id'> & { id?: string },
     excludeVacationId?: string
   ): { canAfford: boolean; projectedBalance: number } => {
     if (!userProfile) return { canAfford: false, projectedBalance: 0 };
 
-    const vacationEndDate = parseDate(vacation.endDate);
-
     // Filter out the vacation being edited (if any)
     const filteredVacations = excludeVacationId
       ? plannedVacations.filter(v => v.id !== excludeVacationId)
       : plannedVacations;
 
-    const projectedBalance = calculateProjectedBalance(
+    const projectedBalance = calculateMinimumProjectedBalance(
       userProfile,
-      vacationEndDate,
+      forecastPeriod.startDate,
+      forecastPeriod.endDate,
       [...filteredVacations, { ...vacation, id: vacation.id || 'temp' }],
       holidays
     );

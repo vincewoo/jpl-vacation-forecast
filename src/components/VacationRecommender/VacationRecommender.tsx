@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { UserProfile, PlannedVacation, Holiday } from '../../types';
 import { generateVacationRecommendations, VacationRecommendation } from '../../utils/vacationRecommender';
 import { parseDate } from '../../utils/dateUtils';
+import { getAvailableHolidayYears } from '../../utils/holidayLoader';
 import './VacationRecommender.css';
 
 interface VacationRecommenderProps {
@@ -18,18 +19,30 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
   onSelectRecommendation,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  // Recommendation generation is deferred until the panel is first expanded so
+  // the (relatively expensive) pool generation doesn't run on every page load
+  // for users who never open the panel. Sticky so collapsing keeps the cache.
+  const [hasExpanded, setHasExpanded] = useState(false);
   // Default to next year if we're in Q4, otherwise current year
   const defaultYear = new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState<number>(defaultYear);
   const [tripLengthFilter, setTripLengthFilter] = useState<'all' | 'short' | 'medium' | 'long'>('all');
 
-  // Generate recommendations for the selected year
-  const recommendations = useMemo(() => {
+  const handleExpand = () => {
+    setIsExpanded(true);
+    setHasExpanded(true);
+  };
+
+  // Generate the full recommendation pool for the selected year.
+  // Deliberately independent of tripLengthFilter so switching filters reuses
+  // the pool instead of regenerating it.
+  const recommendationPool = useMemo(() => {
+    if (!hasExpanded) return [];
+
     const startDate = new Date(selectedYear, 0, 1);
     const endDate = new Date(selectedYear, 11, 31);
 
-    // First, generate ALL recommendations without any maxRecommendations limit
-    const allRecs = generateVacationRecommendations(
+    return generateVacationRecommendations(
       userProfile.workSchedule,
       holidays,
       startDate > new Date() ? startDate : new Date(), // Don't recommend past dates
@@ -37,11 +50,12 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
       plannedVacations,
       10000 // Generate a huge pool to filter from
     );
+  }, [hasExpanded, userProfile.workSchedule, holidays, plannedVacations, selectedYear]);
 
-    // Apply filters to the full pool
-    let filteredRecs = allRecs;
+  // Apply the trip length filter to the pool and take the top 10
+  const recommendations = useMemo(() => {
+    let filteredRecs = recommendationPool;
 
-    // Filter by trip length
     // Short: ≤7 days (up to 1 week)
     // Medium: 8-14 days (1-2 weeks)
     // Long: >14 days (2+ weeks)
@@ -53,9 +67,8 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
       filteredRecs = filteredRecs.filter(rec => rec.totalDays > 14);
     }
 
-    // Return top 10 from the filtered results
     return filteredRecs.slice(0, 10);
-  }, [userProfile.workSchedule, holidays, plannedVacations, selectedYear, tripLengthFilter]);
+  }, [recommendationPool, tripLengthFilter]);
 
   const availableYears = useMemo(() => {
     const now = new Date();
@@ -64,10 +77,15 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
 
     // If we're in Q4 (Oct-Dec), skip current year and show next 3 years
     // Otherwise show current year + next 2 years
-    if (currentMonth >= 9) {
-      return [currentYear + 1, currentYear + 2, currentYear + 3];
-    }
-    return [currentYear, currentYear + 1, currentYear + 2];
+    const candidates = currentMonth >= 9
+      ? [currentYear + 1, currentYear + 2, currentYear + 3]
+      : [currentYear, currentYear + 1, currentYear + 2];
+
+    // Only offer years we actually have holiday data for — without holidays the
+    // recommendations would silently treat holidays as workdays.
+    const dataYears = new Set(getAvailableHolidayYears());
+    const withData = candidates.filter(year => dataYears.has(year));
+    return withData.length > 0 ? withData : candidates;
   }, []);
 
   const formatDateRange = (startDate: string, endDate: string): string => {
@@ -98,12 +116,12 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
       <div className="vacation-recommender-collapsed">
         <button
           className="expand-button"
-          onClick={() => setIsExpanded(true)}
+          onClick={handleExpand}
           aria-label="Show vacation recommendations"
         >
           <span className="icon">💡</span>
           <span className="text">See Vince's Top Picks!</span>
-          <span className="badge">{recommendations.length}</span>
+          {hasExpanded && <span className="badge">{recommendations.length}</span>}
         </button>
       </div>
     );

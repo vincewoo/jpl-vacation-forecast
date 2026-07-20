@@ -97,27 +97,17 @@ const App: React.FC = () => {
       return;
     }
 
-    // Check if schedule changed (by comparing hours of first holiday if exists)
-    // This handles cases where user changes schedule but version is same
-    // We compare cached holidays vs defaultHolidays (which are computed from current schedule)
-    const hasDifferentHours = holidays.length !== defaultHolidays.length ||
+    // Refresh if the cached holidays differ from what the current schedule and
+    // holiday data produce. This covers schedule changes (different hours) and
+    // any added/removed holidays or years, since defaultHolidays always
+    // reflects the bundled data.
+    const hasDifferentHolidays = holidays.length !== defaultHolidays.length ||
       holidays.some((h, i) => {
         const defaultH = defaultHolidays[i];
         return !defaultH || h.date !== defaultH.date || h.hours !== defaultH.hours;
       });
 
-    if (hasDifferentHours) {
-      updateHolidays();
-      return;
-    }
-
-    // Update if current holidays don't include multi-year data
-    // (simple heuristic: check if we have any 2027+ holidays)
-    const hasMultiYearHolidays = holidays.some((h) =>
-      h.date && h.date.startsWith('2027')
-    );
-
-    if (!hasMultiYearHolidays) {
+    if (hasDifferentHolidays) {
       updateHolidays();
     }
   }, [userProfile, holidays, defaultHolidays, setHolidays]);
