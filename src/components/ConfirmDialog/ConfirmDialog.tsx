@@ -52,12 +52,12 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           {message}
         </div>
         <div className="confirm-dialog-actions">
-          <button ref={cancelRef} type="button" className="confirm-cancel" onClick={onCancel}>
+          <button ref={cancelRef} type="button" className="btn btn-secondary" onClick={onCancel}>
             {cancelLabel}
           </button>
           <button
             type="button"
-            className={destructive ? 'confirm-ok destructive' : 'confirm-ok'}
+            className={destructive ? 'btn btn-danger' : 'btn btn-primary'}
             onClick={onConfirm}
           >
             {confirmLabel}

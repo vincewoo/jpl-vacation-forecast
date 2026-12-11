@@ -3,6 +3,7 @@ import { UserProfile, PlannedVacation, Holiday } from '../../types';
 import { generateVacationRecommendations, VacationRecommendation } from '../../utils/vacationRecommender';
 import { parseDate } from '../../utils/dateUtils';
 import { getAvailableHolidayYears } from '../../utils/holidayLoader';
+import { CloseIcon, PlusIcon, SparkleIcon, ChevronRightIcon } from '../Icons/Icons';
 import './VacationRecommender.css';
 
 interface VacationRecommenderProps {
@@ -10,13 +11,26 @@ interface VacationRecommenderProps {
   holidays: Holiday[];
   plannedVacations: PlannedVacation[];
   onSelectRecommendation: (recommendation: VacationRecommendation) => void;
+  canAffordVacation: (vacation: Omit<PlannedVacation, 'id'>) => { canAfford: boolean; projectedBalance: number };
 }
+
+// Score components, as points out of 100 (see calculateScore in vacationRecommender.ts)
+const scoreParts = (rec: VacationRecommendation) => {
+  const normalizedEfficiency =
+    rec.vacationHours === 0 ? (rec.totalDays >= 4 ? 3.0 : 1.5) : Math.min(rec.efficiency, 5.0);
+  return {
+    efficiency: (normalizedEfficiency / 5.0) * 50,
+    bracketing: rec.isBracketed ? 25 : 0,
+    length: Math.min((Math.log(rec.totalDays) / Math.log(14)) * 25, 25),
+  };
+};
 
 const VacationRecommender: React.FC<VacationRecommenderProps> = ({
   userProfile,
   holidays,
   plannedVacations,
   onSelectRecommendation,
+  canAffordVacation,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   // Recommendation generation is deferred until the panel is first expanded so
@@ -70,6 +84,15 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
     return filteredRecs.slice(0, 10);
   }, [recommendationPool, tripLengthFilter]);
 
+  // Whether each shown pick fits in the balance (checked against the whole forecast)
+  const affordability = useMemo(() => {
+    const map = new Map<string, boolean>();
+    recommendations.forEach((rec) => {
+      map.set(rec.id, canAffordVacation({ startDate: rec.startDate, endDate: rec.endDate }).canAfford);
+    });
+    return map;
+  }, [recommendations, canAffordVacation]);
+
   const availableYears = useMemo(() => {
     const now = new Date();
     const currentYear = now.getFullYear();
@@ -92,10 +115,14 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
     const start = parseDate(startDate);
     const end = parseDate(endDate);
 
-    const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
-    const startStr = start.toLocaleDateString('en-US', options);
-    const endStr = end.toLocaleDateString('en-US', options);
-    return `${startStr} - ${endStr}`;
+    const monthDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    if (start.getFullYear() !== end.getFullYear()) {
+      return `${monthDay(start)}, ${start.getFullYear()} – ${monthDay(end)}, ${end.getFullYear()}`;
+    }
+    if (start.getMonth() === end.getMonth()) {
+      return `${monthDay(start)} – ${end.getDate()}, ${end.getFullYear()}`;
+    }
+    return `${monthDay(start)} – ${monthDay(end)}, ${end.getFullYear()}`;
   };
 
   const getScoreLabel = (score: number): { text: string; className: string } => {
@@ -111,223 +138,170 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
     return { text: 'Fair', className: 'fair' };
   };
 
+  const lengthOptions: { value: typeof tripLengthFilter; label: string }[] = [
+    { value: 'all', label: 'Any length' },
+    { value: 'short', label: '≤ 1 week' },
+    { value: 'medium', label: '1–2 weeks' },
+    { value: 'long', label: '2+ weeks' },
+  ];
+
   if (!isExpanded) {
     return (
-      <div className="vacation-recommender-collapsed">
+      <section className="vacation-recommender-collapsed card">
+        <span className="recommender-icon" aria-hidden="true">
+          <SparkleIcon />
+        </span>
+        <div className="recommender-intro">
+          <h2>Vince's Top Picks</h2>
+          <p>Dates that turn the fewest vacation hours into the most time off, around holidays, weekends and RDOs.</p>
+        </div>
         <button
-          className="expand-button"
+          className="btn btn-primary"
           onClick={handleExpand}
           aria-label="Show vacation recommendations"
         >
-          <span className="icon">💡</span>
-          <span className="text">See Vince's Top Picks!</span>
+          Show picks
           {hasExpanded && <span className="badge">{recommendations.length}</span>}
+          <ChevronRightIcon />
         </button>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="vacation-recommender">
-      <div className="recommender-header">
-        <div className="header-content">
-          <h2>
-            <span className="icon">💡</span>
-            Vince's Top Picks!
-          </h2>
-          <p className="subtitle">
-            Maximize your time off by booking around holidays, weekends, and RDOs
-          </p>
+    <section className="vacation-recommender card" aria-labelledby="recommender-title">
+      <header className="recommender-header">
+        <span className="recommender-icon" aria-hidden="true">
+          <SparkleIcon />
+        </span>
+        <div className="recommender-intro">
+          <h2 id="recommender-title">Vince's Top Picks</h2>
+          <p>Maximize your time off by booking around holidays, weekends and RDOs.</p>
         </div>
         <button
-          className="collapse-button"
+          className="icon-btn"
           onClick={() => setIsExpanded(false)}
           aria-label="Hide recommendations"
+          title="Hide"
         >
-          ×
+          <CloseIcon />
         </button>
-      </div>
+      </header>
 
-      <div className="year-selector">
-        <label>Show recommendations for:</label>
-        <div className="year-buttons">
+      <div className="recommender-controls">
+        <div className="segmented" role="group" aria-label="Year">
           {availableYears.map(year => (
             <button
               key={year}
-              className={selectedYear === year ? 'active' : ''}
+              aria-pressed={selectedYear === year}
               onClick={() => setSelectedYear(year)}
             >
               {year}
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="trip-length-filter">
-        <label>Trip length:</label>
-        <div className="filter-buttons">
-          <button
-            className={tripLengthFilter === 'all' ? 'active' : ''}
-            onClick={() => setTripLengthFilter('all')}
-          >
-            All
-          </button>
-          <button
-            className={tripLengthFilter === 'short' ? 'active' : ''}
-            onClick={() => setTripLengthFilter('short')}
-          >
-            Short (≤1 wk)
-          </button>
-          <button
-            className={tripLengthFilter === 'medium' ? 'active' : ''}
-            onClick={() => setTripLengthFilter('medium')}
-          >
-            Medium (1-2 wks)
-          </button>
-          <button
-            className={tripLengthFilter === 'long' ? 'active' : ''}
-            onClick={() => setTripLengthFilter('long')}
-          >
-            Long (2+ wks)
-          </button>
+        <div className="segmented" role="group" aria-label="Trip length">
+          {lengthOptions.map(({ value, label }) => (
+            <button
+              key={value}
+              aria-pressed={tripLengthFilter === value}
+              onClick={() => setTripLengthFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
       {recommendations.length === 0 ? (
         <div className="no-recommendations">
           <p>No high-value vacation opportunities found for {selectedYear}.</p>
-          <p className="hint">Try selecting a different year or check your holiday calendar.</p>
+          <p className="hint">Try a different year or trip length.</p>
         </div>
       ) : (
-        <div className="recommendations-list">
-          <div className="list-header">
-            <span className="header-label">Top {recommendations.length} Opportunities</span>
-            <div className="header-definitions">
-              <span className="efficiency-hint">
-                Efficiency = Days off ÷ Work days used
-              </span>
-              <span className="bracketed-hint">
-                Bracketed = Starts/ends on free day with workdays outside
-              </span>
-            </div>
-          </div>
-
+        <ol className="recommendations-list">
           {recommendations.map((rec, index) => {
             const scoreInfo = getScoreLabel(rec.score);
+            const parts = scoreParts(rec);
+            const canAfford = affordability.get(rec.id) ?? true;
+            const value = rec.efficiency === 999 ? '∞' : `${rec.efficiency.toFixed(1)}×`;
 
             return (
-              <div key={rec.id} className="recommendation-card">
-                <div className="card-header">
-                  <div className="rank-badge">#{index + 1}</div>
-                  <div className="date-range">
-                    {formatDateRange(rec.startDate, rec.endDate)}
+              <li key={rec.id} className="pick-row">
+                <span className="pick-rank">{index + 1}</span>
+
+                <div className="pick-main">
+                  <div className="pick-dates">{formatDateRange(rec.startDate, rec.endDate)}</div>
+                  <div className="pick-stats">
+                    <strong>{rec.totalDays} days off</strong> for {rec.vacationHours}h
+                    <span className="pick-value">{value} value</span>
                   </div>
-                  <div className={`efficiency-badge ${scoreInfo.className}`}>
-                    {scoreInfo.text}
+                  <div className="pick-tags">
+                    {rec.isBracketed && (
+                      <span className="pick-tag bracketed" title="Starts and ends on a free day, with workdays on either side">
+                        Bracketed
+                      </span>
+                    )}
+                    {rec.freeDays.holidays > 0 && (
+                      <span className="pick-tag holiday">
+                        {rec.freeDays.holidays} holiday{rec.freeDays.holidays > 1 ? 's' : ''}
+                      </span>
+                    )}
+                    {rec.freeDays.rdos > 0 && (
+                      <span className="pick-tag rdo">
+                        {rec.freeDays.rdos} RDO{rec.freeDays.rdos > 1 ? 's' : ''}
+                      </span>
+                    )}
+                    {rec.freeDays.weekends > 0 && (
+                      <span className="pick-tag">
+                        {rec.freeDays.weekends} weekend day{rec.freeDays.weekends > 1 ? 's' : ''}
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                <div className="card-stats">
-                  <div className="stat">
-                    <span className="stat-value">{rec.totalDays}</span>
-                    <span className="stat-label">days off</span>
+                <div
+                  className="pick-score"
+                  title={`Score ${rec.score.toFixed(1)} / 100\nEfficiency ${parts.efficiency.toFixed(1)} / 50\nBracketing ${parts.bracketing} / 25\nLength ${parts.length.toFixed(1)} / 25`}
+                >
+                  <div className="pick-score-head">
+                    <span className={`score-badge ${scoreInfo.className}`}>{scoreInfo.text}</span>
+                    <span className="pick-score-value">{rec.score.toFixed(0)}</span>
                   </div>
-                  <div className="stat-divider">for</div>
-                  <div className="stat">
-                    <span className="stat-value">{rec.vacationHours}</span>
-                    <span className="stat-label">hours</span>
+                  <div className="score-bar" aria-label={`Score ${rec.score.toFixed(1)} out of 100`}>
+                    <span className="score-seg efficiency" style={{ width: `${parts.efficiency}%` }} />
+                    <span className="score-seg bracketing" style={{ width: `${parts.bracketing}%` }} />
+                    <span className="score-seg length" style={{ width: `${parts.length}%` }} />
                   </div>
-                  <div className="stat-divider">=</div>
-                  <div className="stat">
-                    <span className="stat-value">{rec.efficiency === 999 ? '∞' : `${rec.efficiency.toFixed(1)}x`}</span>
-                    <span className="stat-label">value</span>
-                  </div>
-                </div>
-
-                <div className="score-breakdown">
-                  <div className="score-header">
-                    <span className="score-title">Composite Score: {rec.score.toFixed(1)}</span>
-                  </div>
-                  <div className="score-components">
-                    <div className="score-component">
-                      <div className="score-bar-container">
-                        <div
-                          className="score-bar efficiency-bar"
-                          style={{ width: `${Math.min(rec.vacationHours === 0
-                            ? (rec.totalDays >= 4 ? 3.0 : 1.5) / 5.0 * 100
-                            : Math.min(rec.efficiency, 5.0) / 5.0 * 100, 100)}%` }}
-                        />
-                      </div>
-                      <span className="score-label">Efficiency (50%)</span>
-                    </div>
-                    <div className="score-component">
-                      <div className="score-bar-container">
-                        <div
-                          className="score-bar bracketing-bar"
-                          style={{ width: rec.isBracketed ? '100%' : '0%' }}
-                        />
-                      </div>
-                      <span className="score-label">Bracketing (25%)</span>
-                    </div>
-                    <div className="score-component">
-                      <div className="score-bar-container">
-                        <div
-                          className="score-bar length-bar"
-                          style={{ width: `${Math.min((Math.log(rec.totalDays) / Math.log(14)) * 100, 100)}%` }}
-                        />
-                      </div>
-                      <span className="score-label">Length (25%)</span>
-                    </div>
-                  </div>
-                </div>
-
-                {rec.context && (
-                  <div className="card-context">
-                    {rec.context}
-                  </div>
-                )}
-
-                <div className="card-breakdown">
-                  {rec.isBracketed && (
-                    <span className="free-day-tag bracketed">
-                      Bracketed
-                    </span>
-                  )}
-                  {rec.freeDays.weekends > 0 && (
-                    <span className="free-day-tag weekend">
-                      {rec.freeDays.weekends} weekend day{rec.freeDays.weekends > 1 ? 's' : ''}
-                    </span>
-                  )}
-                  {rec.freeDays.holidays > 0 && (
-                    <span className="free-day-tag holiday">
-                      {rec.freeDays.holidays} holiday{rec.freeDays.holidays > 1 ? 's' : ''}
-                    </span>
-                  )}
-                  {rec.freeDays.rdos > 0 && (
-                    <span className="free-day-tag rdo">
-                      {rec.freeDays.rdos} RDO{rec.freeDays.rdos > 1 ? 's' : ''}
-                    </span>
-                  )}
                 </div>
 
                 <button
-                  className="select-button"
+                  className="btn btn-secondary btn-sm pick-add"
                   onClick={() => onSelectRecommendation(rec)}
+                  disabled={!canAfford}
+                  title={canAfford ? 'Add to calendar' : 'Not enough balance for this trip'}
                 >
-                  Add to Calendar
+                  {canAfford ? (
+                    <>
+                      <PlusIcon />
+                      Add
+                    </>
+                  ) : (
+                    'Over balance'
+                  )}
                 </button>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ol>
       )}
 
-      <div className="recommender-footer">
-        <p className="tip">
-          <strong>How it works:</strong> Recommendations are scored using a composite formula: 50% efficiency (days off ÷ work days), 25% bracketing bonus (starts/ends on a free day with workdays outside), and 25% trip length. "Bracketed" vacations maximize your time off by beginning the day after your last workday and ending the day before your next workday.
-        </p>
-      </div>
-    </div>
+      <footer className="recommender-footer">
+        <span className="legend-dot efficiency" /> Efficiency (50%): days off ÷ workdays used
+        <span className="legend-dot bracketing" /> Bracketed (25%): starts and ends on a free day next to workdays
+        <span className="legend-dot length" /> Length (25%): longer trips score higher, up to 14 days
+      </footer>
+    </section>
   );
 };
 

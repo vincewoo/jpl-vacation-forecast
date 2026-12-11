@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { PlannedVacation, WorkSchedule, Holiday } from '../../types';
 import { parseDate } from '../../utils/dateUtils';
 import { getVacationHours } from '../../utils/workScheduleUtils';
+import { PencilIcon, TrashIcon, ChevronRightIcon } from '../Icons/Icons';
 import './VacationListByYear.css';
 
 interface VacationListByYearProps {
@@ -106,102 +107,115 @@ const VacationListByYear: React.FC<VacationListByYearProps> = ({
 
   // Net cost including the Personal Day credit, matching the edit modal and
   // the balance forecast
-  const getDisplayHours = (vacation: PlannedVacation): string => {
+  const getNetHours = (vacation: PlannedVacation): number => {
     const rawHours = getVacationHours(vacation, workSchedule, holidays);
-    const hours = vacation.personalDayUsed ? Math.max(0, rawHours - 8) : rawHours;
-    return `${hours.toFixed(1)}h`;
+    return vacation.personalDayUsed ? Math.max(0, rawHours - 8) : rawHours;
   };
 
-  if (vacations.length === 0) {
-    return null;
-  }
+  const upcomingGroup = groupedVacations.find((g) => g.status === 'upcoming');
+  const pastGroup = groupedVacations.find((g) => g.status === 'past');
+  const upcomingHours = upcomingGroup
+    ? upcomingGroup.years.reduce((sum, y) => sum + y.vacations.reduce((s, v) => s + getNetHours(v), 0), 0)
+    : 0;
+  const upcomingCount = upcomingGroup
+    ? upcomingGroup.years.reduce((sum, y) => sum + y.vacations.length, 0)
+    : 0;
+  const pastCount = pastGroup ? pastGroup.years.reduce((sum, y) => sum + y.vacations.length, 0) : 0;
 
-  // Helper to render a vacation table
-  const renderVacationTable = (vacationList: PlannedVacation[]) => (
-    <div className="vacation-table-wrapper">
-      <table className="vacation-table">
-        <thead>
-          <tr>
-            <th>Dates</th>
-            <th>Description</th>
-            <th>Duration</th>
-            <th>Vacation Hours</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {vacationList.map((vacation) => (
-            <tr key={vacation.id}>
-              <td className="vacation-dates">
-                {formatDateDisplay(vacation.startDate)} - {formatDateDisplay(vacation.endDate)}
-              </td>
-              <td className="vacation-description">
-                {vacation.description || <span className="no-description">—</span>}
-              </td>
-              <td className="vacation-duration">{getDuration(vacation)}</td>
-              <td className="vacation-hours">{getDisplayHours(vacation)}</td>
-              <td className="vacation-actions">
-                <button
-                  onClick={() => onEdit(vacation)}
-                  className="action-button edit-button"
-                  title="Edit vacation"
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={() => onDelete(vacation.id)}
-                  className="action-button delete-button"
-                  title="Delete vacation"
-                >
-                  Delete
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+  const renderRows = (vacationList: PlannedVacation[]) => (
+    <ul className="vacation-rows">
+      {vacationList.map((vacation) => (
+        <li key={vacation.id} className="vacation-row">
+          <button
+            className="vacation-row-main"
+            onClick={() => onEdit(vacation)}
+            title="Edit vacation"
+          >
+            <span className="vacation-row-bar" aria-hidden="true" />
+            <span className="vacation-row-text">
+              <span className="vacation-dates">
+                {formatDateDisplay(vacation.startDate)} – {formatDateDisplay(vacation.endDate)}
+              </span>
+              <span className={`vacation-description ${vacation.description ? '' : 'is-empty'}`}>
+                {vacation.description || 'No description'}
+              </span>
+            </span>
+            <span className="vacation-row-meta">
+              {vacation.personalDayUsed && (
+                <span className="personal-day-chip inline" title="Personal Day applied (8h credit)">PD</span>
+              )}
+              <span className="vacation-duration">{getDuration(vacation)}</span>
+              <span className="vacation-hours">{getNetHours(vacation).toFixed(1)}h</span>
+            </span>
+          </button>
+          <div className="vacation-actions">
+            <button
+              onClick={() => onEdit(vacation)}
+              className="icon-btn icon-btn-sm"
+              aria-label="Edit vacation"
+              title="Edit"
+            >
+              <PencilIcon />
+            </button>
+            <button
+              onClick={() => onDelete(vacation.id)}
+              className="icon-btn icon-btn-sm danger"
+              aria-label="Delete vacation"
+              title="Delete"
+            >
+              <TrashIcon />
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 
+  const renderYears = (years: YearGroup[]) =>
+    years.map((yearGroup) => (
+      <div key={yearGroup.year} className="vacation-year-group">
+        <h4 className="vacation-year-header">{yearGroup.year}</h4>
+        {renderRows(yearGroup.vacations)}
+      </div>
+    ));
+
   return (
-    <div className="vacation-list-by-year">
-      <h3>Planned Vacations</h3>
-      {groupedVacations.map((statusGroup) => (
-        <div key={statusGroup.status} className={`vacation-status-group ${statusGroup.status}-group`}>
-          {statusGroup.status === 'past' ? (
-            <h4
-              className={`vacation-status-header ${statusGroup.status}-header collapsible-header ${pastCollapsed ? 'collapsed' : ''}`}
-              onClick={() => setPastCollapsed(!pastCollapsed)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPastCollapsed(!pastCollapsed); } }}
-              aria-expanded={!pastCollapsed}
-            >
-              <span className="collapse-icon">{pastCollapsed ? '▶' : '▼'}</span>
-              Past Vacations
-            </h4>
-          ) : (
-            <h4 className={`vacation-status-header ${statusGroup.status}-header`}>
-              Upcoming Vacations
-            </h4>
-          )}
-          {statusGroup.status === 'past' && !pastCollapsed && (
-            statusGroup.years.map((yearGroup) => (
-              <div key={yearGroup.year} className="vacation-year-group">
-                <h5 className="vacation-year-header">{yearGroup.year}</h5>
-                {renderVacationTable(yearGroup.vacations)}
-              </div>
-            ))
-          )}
-          {statusGroup.status !== 'past' && statusGroup.years.map((yearGroup) => (
-            <div key={yearGroup.year} className="vacation-year-group">
-              <h5 className="vacation-year-header">{yearGroup.year}</h5>
-              {renderVacationTable(yearGroup.vacations)}
-            </div>
-          ))}
+    <section className="vacation-list-by-year card" aria-labelledby="planned-vacations-title">
+      <header className="vacation-list-header">
+        <h3 id="planned-vacations-title">Planned vacations</h3>
+        {upcomingCount > 0 && (
+          <span className="vacation-list-summary">
+            {upcomingCount} upcoming · {upcomingHours.toFixed(1)}h
+          </span>
+        )}
+      </header>
+
+      {vacations.length === 0 && (
+        <p className="vacation-list-empty">
+          No vacations planned yet. Click a day on the calendar to start one, or open Vince's Top Picks
+          for ideas.
+        </p>
+      )}
+
+      {upcomingGroup && renderYears(upcomingGroup.years)}
+      {vacations.length > 0 && !upcomingGroup && (
+        <p className="vacation-list-empty">No upcoming vacations.</p>
+      )}
+
+      {pastGroup && (
+        <div className="vacation-past">
+          <button
+            className="vacation-past-toggle"
+            onClick={() => setPastCollapsed(!pastCollapsed)}
+            aria-expanded={!pastCollapsed}
+          >
+            <ChevronRightIcon className={`icon collapse-icon ${pastCollapsed ? '' : 'open'}`} />
+            Past vacations ({pastCount})
+          </button>
+          {!pastCollapsed && <div className="past-group">{renderYears(pastGroup.years)}</div>}
         </div>
-      ))}
-    </div>
+      )}
+    </section>
   );
 };
 

@@ -15,6 +15,8 @@ The application follows a hierarchical component structure:
 - **VacationRecommender**: AI-powered vacation opportunity finder with composite scoring
 - **BalanceSummary**: Headline numbers above the calendar (balance today, end of this/next year, lowest point in the next 2 years) plus a 320h-cap warning
 - **ConfirmDialog**: Reusable confirmation dialog (used for Reset Profile)
+- **HeaderMenu**: Header overflow (⋮) menu holding rarely used/destructive actions (Reset profile)
+- **Icons**: Inline SVG icon set (`src/components/Icons/Icons.tsx`); no emoji in the UI
 - **CloudSync**: Optional Google sign-in for cross-device data synchronization
 
 ### State Management
@@ -116,29 +118,17 @@ export const parseDate = (dateStr: string): Date => {
 - Visual feedback via hover preview
 - Easy to cancel or redo selections
 
-### Calendar Tile Layout Fix
-**Problem**: Balance display overlapped with date numbers (commit 14d5899).
+### Calendar Tile Layout
+**Layout** ([src/components/Calendar/Calendar.css](src/components/Calendar/Calendar.css)):
+- Date number (react-calendar's `<abbr>`): top-left; today gets a filled circle
+- One text label under the date: holiday name, vacation description (on the first tile of each band segment), or "RDO" — hidden in 6/12-month views
+- `PD` chip top-right on the first day of a vacation using the Personal Day
+- End-of-week balance pill bottom-right on Saturdays, tinted by tone (positive / low or near cap / negative or at cap)
+- `.calendar-tile-wrapper` is absolutely positioned over the whole tile so hover tracking works anywhere; the `<abbr>` has `pointer-events: none`
 
-**Solution**: Absolute positioning within relative-positioned tile wrapper
-- Date number: Top-left corner
-- Balance display: Bottom-right corner
-- Wrapper class ensures proper positioning context
+**Vacation bands**: Vacations (and the in-progress selection) render as a `::before` band across the tile row, with rounded ends. `getTileClassName` adds `vacation-start`/`vacation-end` (and `selection-band-start`/`-end`) where the vacation starts/ends *or* a grid row starts (Sunday, or the 1st) / ends (Saturday), so each row segment has rounded ends. Dark-theme band colors are opaque so holiday/RDO tints don't show through.
 
-**Implementation** ([src/components/Calendar/Calendar.css](src/components/Calendar/Calendar.css)):
-```css
-.calendar-tile-wrapper {
-  position: relative;
-  width: 100%;
-  height: 100%;
-}
-
-.balance-display {
-  position: absolute;
-  bottom: 2px;
-  right: 2px;
-  font-size: 0.7rem;
-}
-```
+**Toolbar**: one row — prev/next, range label ("December 2026 – January 2027", short month names for 6/12-month views and on phones), Today, and a `2 mo / 6 mo / 12 mo` segmented control. The legend sits under the toolbar inside the calendar card.
 
 ### Month Boundary Handling
 **Decision**: Show dates through the last Saturday of the week containing the month's last day.
@@ -299,7 +289,7 @@ export const parseDate = (dateStr: string): Date => {
 - **Sync Indicator**: Shows sync status in app header when enabled
 
 ### Reset Functionality
-**Decision**: Simple reset button that clears all localStorage data.
+**Decision**: "Reset profile…" in the header ⋮ menu, behind a confirmation dialog. It clears the profile (planned vacations are kept) and returns to setup.
 
 **Rationale**:
 - Users may want to start fresh if they make errors during setup
@@ -423,7 +413,7 @@ const isBracketed = (
 
 **Features** ([src/components/VacationRecommender/VacationRecommender.tsx](src/components/VacationRecommender/VacationRecommender.tsx)):
 1. **Collapsed State**:
-   - Single button: "See Vince's Top Picks!" (count badge appears once recommendations have been generated)
+   - Slim card: "Vince's Top Picks" with a one-line description and a "Show picks" button (count badge appears once recommendations have been generated)
    - Minimal visual footprint when not in use
    - Recommendation generation is deferred until the panel is first expanded
 
@@ -433,38 +423,15 @@ const isBracketed = (
    - **Top 10 Recommendations**: Ranked list with detailed cards
    - **Definitions Section**: Explains efficiency and bracketed concepts
 
-3. **Recommendation Cards**:
-   - Rank badge (#1, #2, etc.)
-   - Date range in readable format
-   - Efficiency badge (Excellent/Great/Good/Fair)
-   - Stats: Days off, vacation hours required, efficiency multiplier
-   - **Score Breakdown Visualization**: Three progress bars showing contribution from each component
-     - Purple bar: Efficiency (50% weight)
-     - Green bar: Bracketing (25% weight)
-     - Orange bar: Length (25% weight)
-   - Context tags: Bracketed, weekends, holidays, RDOs
-   - "Add to Calendar" button for one-click application
+3. **Recommendation Rows** (one compact row per pick):
+   - Rank, date range, "N days off for Xh · Y× value"
+   - Tags: Bracketed, holidays, RDOs, weekend days
+   - Score label (Excellent/Great/Good/Fair) and value, with a **single stacked bar** showing each component's points out of 100 (purple efficiency /50, green bracketing /25, orange length /25); hover shows the breakdown
+   - "+ Add" button; disabled as "Over balance" when `canAffordVacation` says the pick would push the forecast negative
 
 4. **Responsive Design**: Cards stack vertically, compact on mobile
 
-**Score Visualization**:
-```tsx
-<div className="score-breakdown">
-  <div className="score-header">
-    <span className="score-title">Composite Score: {rec.score.toFixed(1)}</span>
-  </div>
-  <div className="score-components">
-    <div className="score-component">
-      <div className="score-bar-container">
-        <div className="score-bar efficiency-bar"
-             style={{ width: `${(normalizedEfficiency / 5.0) * 100}%` }} />
-      </div>
-      <span className="score-label">Efficiency (50%)</span>
-    </div>
-    {/* Bracketing and Length bars... */}
-  </div>
-</div>
-```
+**Score Visualization**: `scoreParts(rec)` in VacationRecommender.tsx mirrors `calculateScore` and returns each component's points; the three `.score-seg` spans are laid out side by side at those widths (%), so the bar's total length is the score.
 
 ### Filter Pipeline
 **Decision**: Generate large pool of candidates first, then apply filters.
@@ -528,6 +495,15 @@ const isBracketed = (
 
 ## Styling Approach
 
+### Design Tokens
+**Decision**: All colors, radii, spacing and shadows come from CSS variables in [src/index.css](src/index.css), defined for `:root` (light) and `:root.dark`.
+
+- Use tokens (`--bg-secondary`, `--text-secondary`, `--border-primary`, `--primary-soft`, `--calendar-*`, …) rather than hex values; older variable names are kept as aliases
+- Shared building blocks live in index.css: `.btn` (+ `-primary`, `-secondary`, `-ghost`, `-danger`, `-danger-ghost`, `-sm`, `-lg`, `-block`), `.icon-btn`, `.segmented`, `.card`, `.field`, `.checkbox-row`, `.alert-*`
+- In dark mode `--text-inverse` is dark, because `--primary` is a light blue there; use it for text on primary/danger fills
+- Theme follows the system setting until the user toggles it; the explicit choice is saved in `localStorage.theme`
+- Only system fonts (Inter if installed) — the CSP blocks external font hosts
+
 ### CSS Architecture
 **Decision**: Component-scoped CSS files co-located with components.
 
@@ -539,11 +515,11 @@ const isBracketed = (
 ### Responsive Design
 **Decision**: Single-column layout on mobile, dual-calendar view on desktop.
 
-**Breakpoint**: 768px
-- Below 768px: Single month view, stacked sections
-- Above 768px: Two-month calendar view, side-by-side layouts
+**Breakpoint**: 768px (plus 1100px, where 6/12-month grids drop from 3 to 2 columns)
+- Below 768px: one month per row, stacked toolbar, two-column summary tiles
+- Above 768px: side-by-side months
 
-**Implementation**: Window resize listener updates `isDoubleView` state in CalendarView.
+**Implementation**: Pure CSS media queries on `.month-grid--2/6/12`.
 
 ## Future Considerations
 

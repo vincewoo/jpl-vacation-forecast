@@ -17,6 +17,8 @@ import { calculateVacationHoursForRange } from '../../utils/workScheduleUtils';
 import CalendarTile from './CalendarTile';
 import VacationEditModal from './VacationEditModal';
 import VacationListByYear from './VacationListByYear';
+import CalendarLegend from './CalendarLegend';
+import { ChevronLeftIcon, ChevronRightIcon } from '../Icons/Icons';
 import VacationRecommender from '../VacationRecommender/VacationRecommender';
 import { VacationRecommendation } from '../../utils/vacationRecommender';
 
@@ -35,6 +37,12 @@ interface CalendarViewProps {
   };
   previewVacation: (vacation: Omit<PlannedVacation, 'id'> & { id?: string }, excludeVacationId?: string) => VacationPreview;
 }
+
+const VIEW_OPTIONS: { mode: ViewMode; label: string; title: string }[] = [
+  { mode: '2-month', label: '2 mo', title: 'Show 2 months' },
+  { mode: '6-month', label: '6 mo', title: 'Show 6 months' },
+  { mode: '12-month', label: '12 mo', title: 'Show 12 months' },
+];
 
 // How long the "Deleted … Undo" toast stays up
 const UNDO_TIMEOUT_MS = 8000;
@@ -72,6 +80,29 @@ const shouldHideTile = (date: Date, activeStartDate: Date): boolean => {
 const isNextMonthDay = (date: Date, activeStartDate: Date): boolean => {
   const lastDayOfMonth = new Date(activeStartDate.getFullYear(), activeStartDate.getMonth() + 1, 0);
   return date > lastDayOfMonth;
+};
+
+const addDays = (date: Date, days: number): Date =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+
+// A band (vacation or selection) starts a new visual segment at the start of
+// each grid row (Sunday) and on the 1st, since earlier tiles are hidden
+const isRowStart = (date: Date): boolean => date.getDay() === 0 || date.getDate() === 1;
+const isRowEnd = (date: Date): boolean => date.getDay() === 6;
+
+/** Where a tile sits within its vacation's band, for rounded ends and the label */
+const vacationEdges = (
+  date: Date,
+  dayDataMap: Map<number, CalendarDayInfo>
+): { start: boolean; end: boolean } => {
+  const id = dayDataMap.get(dateToInteger(date))?.vacationId;
+  if (!id) return { start: false, end: false };
+  const prevId = dayDataMap.get(dateToInteger(addDays(date, -1)))?.vacationId;
+  const nextId = dayDataMap.get(dateToInteger(addDays(date, 1)))?.vacationId;
+  return {
+    start: prevId !== id || isRowStart(date),
+    end: nextId !== id || isRowEnd(date),
+  };
 };
 
 interface MonthCalendarProps {
@@ -116,7 +147,12 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
 
       const dayInfo = dayDataMap.get(dateToInteger(date));
 
-      if (dayInfo?.isInVacation) classes.push('react-calendar__tile--vacation');
+      if (dayInfo?.isInVacation) {
+        classes.push('react-calendar__tile--vacation');
+        const edges = vacationEdges(date, dayDataMap);
+        if (edges.start) classes.push('vacation-start');
+        if (edges.end) classes.push('vacation-end');
+      }
       if (dayInfo?.isHoliday) classes.push('react-calendar__tile--holiday');
       if (dayInfo?.isRDO) classes.push('react-calendar__tile--rdo');
       if (dayInfo?.types.includes(DayType.WEEKEND))
@@ -128,6 +164,8 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
 
         if (dateTime >= selStartTs && dateTime <= selEndTs) {
           classes.push('react-calendar__tile--in-selection');
+          if (dateTime === selStartTs || isRowStart(date)) classes.push('selection-band-start');
+          if (dateTime === selEndTs || isRowEnd(date)) classes.push('selection-band-end');
         }
         if (dateTime === selStartTs) {
           classes.push('react-calendar__tile--selection-start');
@@ -147,6 +185,7 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
       if (view !== 'month') return null;
 
       const dayInfo = dayDataMap.get(dateToInteger(date));
+      const showVacationLabel = !!dayInfo?.isInVacation && vacationEdges(date, dayDataMap).start;
 
       return (
         <div
@@ -157,7 +196,7 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
             }
           }}
         >
-          <CalendarTile dayInfo={dayInfo} />
+          <CalendarTile dayInfo={dayInfo} showVacationLabel={showVacationLabel} />
         </div>
       );
     },
@@ -482,24 +521,45 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     setActiveStartDate(parseDate(recommendation.startDate));
   };
 
+  const monthCount = viewMode === '12-month' ? 12 : viewMode === '6-month' ? 6 : 2;
+
+  // Step the visible months by one, with a short slide animation
+  const goToMonth = (delta: number) => {
+    setTransitionDirection(delta < 0 ? 'backward' : 'forward');
+    setActiveStartDate(
+      (prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1)
+    );
+    setTimeout(() => setTransitionDirection(null), 600);
+  };
+
   // Generate array of months for multi-month views
   const generateMonthDates = useMemo(() => {
-    const count =
-      viewMode === '12-month'
-        ? 12
-        : viewMode === '6-month'
-        ? 6
-        : 2;
     const dates: Date[] = [];
     const baseDate = new Date(activeStartDate);
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < monthCount; i++) {
       const date = new Date(baseDate.getFullYear(), baseDate.getMonth() + i, 1);
       dates.push(date);
     }
 
     return dates;
-  }, [activeStartDate, viewMode]);
+  }, [activeStartDate, monthCount]);
+
+  // "December 2026 – January 2027"; the short form ("Dec 2026 – Jan 2027") is
+  // used for 6/12-month views and on narrow screens
+  const rangeLabels = useMemo(() => {
+    const first = generateMonthDates[0]!;
+    const last = generateMonthDates[generateMonthDates.length - 1]!;
+    const build = (month: 'long' | 'short') => {
+      const fmt = (d: Date, withYear: boolean) =>
+        d.toLocaleDateString('en-US', withYear ? { month, year: 'numeric' } : { month });
+      return first.getFullYear() === last.getFullYear()
+        ? `${fmt(first, false)} – ${fmt(last, true)}`
+        : `${fmt(first, true)} – ${fmt(last, true)}`;
+    };
+    const short = build('short');
+    return { long: monthCount > 2 ? short : build('long'), short };
+  }, [generateMonthDates, monthCount]);
 
   // Clip selection state to each month so MonthCalendar's memo can skip months
   // the selection doesn't touch. Calendars show up to a week of the previous
@@ -522,119 +582,75 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <div className="calendar-view">
-      <div className="calendar-header-controls">
-        <div className="view-toggle-buttons" role="group" aria-label="Calendar View Duration">
-          <button
-            onClick={() => handleViewModeChange('2-month')}
-            className={`view-toggle-button ${viewMode === '2-month' ? 'active' : ''}`}
-            aria-pressed={viewMode === '2-month'}
-          >
-            2-Month View
-          </button>
-          <button
-            onClick={() => handleViewModeChange('6-month')}
-            className={`view-toggle-button ${viewMode === '6-month' ? 'active' : ''}`}
-            aria-pressed={viewMode === '6-month'}
-          >
-            6-Month View
-          </button>
-          <button
-            onClick={() => handleViewModeChange('12-month')}
-            className={`view-toggle-button ${viewMode === '12-month' ? 'active' : ''}`}
-            aria-pressed={viewMode === '12-month'}
-          >
-            12-Month View
-          </button>
-        </div>
-        <button
-          onClick={jumpToToday}
-          className="jump-to-today-button"
-          disabled={isViewingCurrentMonth}
-          title={isViewingCurrentMonth ? "Already viewing current month" : "Jump to current month"}
-          aria-label={isViewingCurrentMonth ? "Already viewing current month" : "Jump to current month"}
-        >
-          Jump to Today
-        </button>
-      </div>
-
-      <div className="calendar-navigation-controls">
-        <button
-          onClick={() => {
-            const newDate = new Date(
-              activeStartDate.getFullYear(),
-              activeStartDate.getMonth() - 1,
-              1
-            );
-            setTransitionDirection('backward');
-            setActiveStartDate(newDate);
-            setTimeout(() => setTransitionDirection(null), 600);
-          }}
-          className="calendar-nav-button"
-          title="Previous Month (Left Arrow)"
-          aria-label="Previous Month"
-        >
-          ‹ Previous
-        </button>
-        <button
-          onClick={() => {
-            const newDate = new Date(
-              activeStartDate.getFullYear(),
-              activeStartDate.getMonth() + 1,
-              1
-            );
-            setTransitionDirection('forward');
-            setActiveStartDate(newDate);
-            setTimeout(() => setTransitionDirection(null), 600);
-          }}
-          className="calendar-nav-button"
-          title="Next Month (Right Arrow)"
-          aria-label="Next Month"
-        >
-          Next ›
-        </button>
-      </div>
-
-      <div
-        className={`${
-          viewMode === '12-month'
-            ? 'twelve-month-grid'
-            : viewMode === '6-month'
-            ? 'six-month-grid'
-            : 'two-month-grid'
-        } ${transitionDirection ? `slide-${transitionDirection}` : ''}`}
-      >
-        {generateMonthDates.map((monthDate, index) => (
-          <div
-            key={index}
-            className={`${
-              viewMode === '12-month'
-                ? 'twelve-month-calendar'
-                : viewMode === '6-month'
-                ? 'six-month-calendar'
-                : 'two-month-calendar'
-            }`}
-          >
-            <div
-              className={`${
-                viewMode === '12-month'
-                  ? 'twelve-month-calendar-header'
-                  : viewMode === '6-month'
-                  ? 'six-month-calendar-header'
-                  : 'two-month-calendar-header'
-              }`}
-            >
-              {monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+      <div className="calendar-card card">
+        <div className="calendar-toolbar">
+          <div className="calendar-toolbar-nav">
+            <div className="nav-buttons">
+              <button
+                onClick={() => goToMonth(-1)}
+                className="icon-btn"
+                title="Previous month (←)"
+                aria-label="Previous month"
+              >
+                <ChevronLeftIcon />
+              </button>
+              <button
+                onClick={() => goToMonth(1)}
+                className="icon-btn"
+                title="Next month (→)"
+                aria-label="Next month"
+              >
+                <ChevronRightIcon />
+              </button>
             </div>
-            <MonthCalendar
-              monthDate={monthDate}
-              dayDataMap={dayDataMap}
-              isSelecting={selectionMode === 'selecting'}
-              onDayClick={onDayClick}
-              onDayHover={onDayHover}
-              {...monthSelectionProps(monthDate)}
-            />
+            <h2 className="calendar-range-label" aria-live="polite">
+              <span className="range-long">{rangeLabels.long}</span>
+              <span className="range-short" aria-hidden="true">{rangeLabels.short}</span>
+            </h2>
+            <button
+              onClick={jumpToToday}
+              className="btn btn-secondary btn-sm"
+              disabled={isViewingCurrentMonth}
+              title={isViewingCurrentMonth ? 'Already showing the current month' : 'Jump to the current month'}
+            >
+              Today
+            </button>
           </div>
-        ))}
+          <div className="segmented" role="group" aria-label="Months shown">
+            {VIEW_OPTIONS.map(({ mode, label, title }) => (
+              <button
+                key={mode}
+                onClick={() => handleViewModeChange(mode)}
+                aria-pressed={viewMode === mode}
+                title={title}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <CalendarLegend />
+
+        <div
+          className={`month-grid month-grid--${monthCount} ${transitionDirection ? `slide-${transitionDirection}` : ''}`}
+        >
+          {generateMonthDates.map((monthDate) => (
+            <div key={monthDate.getTime()} className="month-card">
+              <div className="month-card-header">
+                {monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+              </div>
+              <MonthCalendar
+                monthDate={monthDate}
+                dayDataMap={dayDataMap}
+                isSelecting={selectionMode === 'selecting'}
+                onDayClick={onDayClick}
+                onDayHover={onDayHover}
+                {...monthSelectionProps(monthDate)}
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       <VacationRecommender
@@ -642,6 +658,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
         holidays={holidays}
         plannedVacations={plannedVacations}
         onSelectRecommendation={handleSelectRecommendation}
+        canAffordVacation={canAffordVacation}
       />
 
       <VacationEditModal

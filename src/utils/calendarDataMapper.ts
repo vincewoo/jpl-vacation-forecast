@@ -124,6 +124,7 @@ export const mapWeeklyBalancesToDays = (
       balanceWeekEndDate,
       isInVacation: !!vacation,
       vacationId: vacation?.original.id,
+      vacationDescription: vacation?.original.description,
       isHoliday: !!holiday,
       holidayName: holiday?.name,
       isRDO: isRDODay,

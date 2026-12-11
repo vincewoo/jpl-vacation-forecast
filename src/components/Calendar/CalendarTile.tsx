@@ -5,6 +5,8 @@ import { MAX_VACATION_BALANCE, BALANCE_WARNING_THRESHOLD, LOW_BALANCE_WARNING_TH
 
 interface CalendarTileProps {
   dayInfo: CalendarDayInfo | undefined;
+  /** Show the vacation's description on this tile (first visible day of its band) */
+  showVacationLabel: boolean;
 }
 
 const formatShort = (dateStr: string): string =>
@@ -25,53 +27,53 @@ const balanceTooltip = (dayInfo: CalendarDayInfo): string => {
   return parts.join('\n');
 };
 
-const CalendarTile: React.FC<CalendarTileProps> = ({ dayInfo }) => {
+const balanceTone = (balance: number): string =>
+  balance < 0
+    ? 'negative'
+    : balance >= MAX_VACATION_BALANCE
+    ? 'at-max'
+    : balance > BALANCE_WARNING_THRESHOLD
+    ? 'warning'
+    : balance <= LOW_BALANCE_WARNING_THRESHOLD
+    ? 'low-warning'
+    : 'positive';
+
+const CalendarTile: React.FC<CalendarTileProps> = ({ dayInfo, showVacationLabel }) => {
   if (!dayInfo) return null;
 
+  // One label per tile, most specific first
+  let label: { text: string; className: string; title?: string } | null = null;
+  if (dayInfo.isHoliday && dayInfo.holidayName) {
+    label = { text: dayInfo.holidayName, className: 'holiday-label', title: dayInfo.holidayName };
+  } else if (dayInfo.isInVacation && showVacationLabel) {
+    label = {
+      text: dayInfo.vacationDescription || 'Vacation',
+      className: 'vacation-label',
+      title: dayInfo.vacationDescription,
+    };
+  } else if (dayInfo.isRDO) {
+    label = { text: 'RDO', className: 'rdo-label', title: 'Regular Day Off' };
+  }
+
   return (
-    <div className="calendar-tile-content" title={dayInfo.holidayName}>
-      {/* Day indicators */}
-      <div className="day-indicators">
-        {dayInfo.isPersonalDayStart && (
-          <span className="indicator personal-day" title="Personal Day Applied">
-            P
-          </span>
-        )}
-        {dayInfo.isInVacation && (
-          <span className="indicator vacation" title="Planned Vacation">
-            V
-          </span>
-        )}
-        {dayInfo.isHoliday && (
-          <span className="indicator holiday" title={dayInfo.holidayName}>
-            H
-          </span>
-        )}
-        {dayInfo.isRDO && (
-          <span className="indicator rdo" title="Regular Day Off">
-            R
-          </span>
-        )}
-      </div>
+    <div className="calendar-tile-content">
+      {dayInfo.isPersonalDayStart && (
+        <span className="personal-day-chip" title="Personal Day applied (8h credit)">
+          PD
+        </span>
+      )}
+
+      {label && (
+        <span className={`tile-label ${label.className}`} title={label.title}>
+          {label.text}
+        </span>
+      )}
 
       {/* End-of-week balance, shown on Saturday (end of the row) */}
       {dayInfo.balance !== undefined && (
-        <div
-          className={`balance-display ${
-            dayInfo.balance < 0
-              ? 'negative'
-              : dayInfo.balance >= MAX_VACATION_BALANCE
-              ? 'at-max'
-              : dayInfo.balance > BALANCE_WARNING_THRESHOLD
-              ? 'warning'
-              : dayInfo.balance <= LOW_BALANCE_WARNING_THRESHOLD
-              ? 'low-warning'
-              : 'positive'
-          }`}
-          title={balanceTooltip(dayInfo)}
-        >
+        <span className={`balance-display ${balanceTone(dayInfo.balance)}`} title={balanceTooltip(dayInfo)}>
           {dayInfo.balance.toFixed(1)}h
-        </div>
+        </span>
       )}
     </div>
   );

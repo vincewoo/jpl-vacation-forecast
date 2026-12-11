@@ -1,4 +1,5 @@
 import { useAuth } from '../../hooks/useAuth';
+import { CloudIcon } from '../Icons/Icons';
 import './SyncStatusIndicator.css';
 
 interface SyncStatusIndicatorProps {
@@ -22,12 +23,14 @@ export function SyncStatusIndicator({ onClick }: SyncStatusIndicatorProps) {
 
   return (
     <button
-      className="sync-status-indicator"
+      className={`sync-status-indicator ${isSignedIn ? 'is-synced' : ''}`}
       title={buttonTitle}
+      aria-label={buttonTitle}
       onClick={onClick}
     >
-      <span className="sync-icon">☁️</span>
+      <CloudIcon />
       <span className="sync-text">{buttonText}</span>
+      {isSignedIn && <span className="sync-dot" aria-hidden="true" />}
     </button>
   );
 }

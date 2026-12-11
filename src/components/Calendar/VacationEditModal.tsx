@@ -3,6 +3,7 @@ import { PlannedVacation, WorkSchedule, Holiday, VacationPreview } from '../../t
 import { calculateVacationHoursForRange } from '../../utils/workScheduleUtils';
 import { parseDate } from '../../utils/dateUtils';
 import { MAX_DESCRIPTION_LENGTH } from '../../utils/validation';
+import { CloseIcon, TrashIcon } from '../Icons/Icons';
 
 interface VacationEditModalProps {
   vacation: PlannedVacation | null;
@@ -192,12 +193,12 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <button
           onClick={handleClose}
-          className="modal-close-button"
-          aria-label="Close modal"
+          className="icon-btn modal-close-button"
+          aria-label="Close"
         >
-          ×
+          <CloseIcon />
         </button>
-        <h2 id="edit-vacation-title">Edit Vacation</h2>
+        <h2 id="edit-vacation-title">Edit vacation</h2>
 
         <form
           onSubmit={(e) => {
@@ -205,31 +206,33 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
             handleSave();
           }}
         >
-          <div className="form-group">
-            <label htmlFor="edit-start-date">Start Date</label>
-            <input
-              type="date"
-              id="edit-start-date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              required
-              autoFocus
-            />
+          <div className="modal-date-row">
+            <div className="field">
+              <label htmlFor="edit-start-date">Start date</label>
+              <input
+                type="date"
+                id="edit-start-date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                required
+                autoFocus
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="edit-end-date">End date</label>
+              <input
+                type="date"
+                id="edit-end-date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                required
+              />
+            </div>
           </div>
 
-          <div className="form-group">
-            <label htmlFor="edit-end-date">End Date</label>
-            <input
-              type="date"
-              id="edit-end-date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="edit-description">Description (optional)</label>
+          <div className="field">
+            <label htmlFor="edit-description">Description <span className="optional">(optional)</span></label>
             <input
               type="text"
               id="edit-description"
@@ -238,21 +241,19 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
               placeholder="e.g., Summer vacation"
               maxLength={MAX_DESCRIPTION_LENGTH}
             />
-            <small className="field-help-text">
+            <small>
               {description.length}/{MAX_DESCRIPTION_LENGTH} characters
             </small>
           </div>
 
-          <div className="form-group checkbox-group">
-            <label>
-              <input
-                type="checkbox"
-                checked={personalDayUsed}
-                onChange={(e) => setPersonalDayUsed(e.target.checked)}
-              />
-              Use Personal Day (8h credit)
-            </label>
-          </div>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={personalDayUsed}
+              onChange={(e) => setPersonalDayUsed(e.target.checked)}
+            />
+            Use Personal Day (8h credit)
+          </label>
 
           <div
             className={`hours-estimate ${projection && !projection.canAfford ? 'is-invalid' : ''}`}
@@ -282,26 +283,27 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
             )}
           </div>
 
-          {error && <div className="error-message">{error}</div>}
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
 
           <div className="modal-actions">
             <button
               type="button"
               onClick={handleDelete}
-              className="delete-button"
+              className="btn btn-danger-ghost"
             >
+              <TrashIcon />
               Delete
             </button>
             <div className="right-actions">
               <button
                 type="button"
                 onClick={handleClose}
-                className="cancel-button"
+                className="btn btn-secondary"
               >
                 Cancel
               </button>
-              <button type="submit" className="save-button">
-                Save Changes
+              <button type="submit" className="btn btn-primary">
+                Save changes
               </button>
             </div>
           </div>

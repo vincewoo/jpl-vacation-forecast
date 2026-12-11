@@ -108,6 +108,7 @@ export interface CalendarDayInfo extends CalendarDay {
   balanceWeekEndDate?: string; // Only for Saturdays - Sunday of the week the balance belongs to
   isInVacation?: boolean;
   vacationId?: string; // For clicking to edit
+  vacationDescription?: string; // Shown as a label on the vacation band
   isHoliday?: boolean;
   holidayName?: string;
   isRDO?: boolean;

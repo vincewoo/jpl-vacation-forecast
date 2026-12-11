@@ -4,13 +4,14 @@ import { useHolidays } from './hooks/useHolidays';
 import { useAuth } from './hooks/useAuth';
 import UserInputForm from './components/UserInputForm/UserInputForm';
 import CalendarView from './components/Calendar/CalendarView';
-import CalendarLegend from './components/Calendar/CalendarLegend';
 import { CloudSyncSettings } from './components/CloudSync/CloudSyncSettings';
 import { SyncStatusIndicator } from './components/CloudSync/SyncStatusIndicator';
 import WelcomeScreen from './components/WelcomeScreen/WelcomeScreen';
 import LoadingScreen from './components/LoadingScreen/LoadingScreen';
 import BalanceSummary from './components/BalanceSummary/BalanceSummary';
 import ConfirmDialog from './components/ConfirmDialog/ConfirmDialog';
+import HeaderMenu from './components/HeaderMenu/HeaderMenu';
+import { AppMark, MoonIcon, SunIcon } from './components/Icons/Icons';
 import holidayData from './data/holidays.json';
 import './App.css';
 
@@ -40,11 +41,13 @@ const App: React.FC = () => {
   // Authentication state
   const { user, loading: authLoading, initialSyncComplete } = useAuth();
 
-  // Theme state management
+  // Theme: an explicit choice is saved; otherwise follow the system setting
   const [isDarkMode, setIsDarkMode] = useState(() => {
     const savedTheme = localStorage.getItem('theme');
-    return savedTheme === 'dark';
+    if (savedTheme === 'dark' || savedTheme === 'light') return savedTheme === 'dark';
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
   });
+  const [hasThemeChoice, setHasThemeChoice] = useState(() => localStorage.getItem('theme') !== null);
 
   // CloudSync panel visibility state - open by default when not signed in, closed when signed in
   const [isCloudSyncPanelOpen, setIsCloudSyncPanelOpen] = useState(true);
@@ -69,17 +72,23 @@ const App: React.FC = () => {
 
   // Apply theme class to document root
   useEffect(() => {
-    const root = document.documentElement;
-    if (isDarkMode) {
-      root.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      root.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
+    document.documentElement.classList.toggle('dark', isDarkMode);
+    if (hasThemeChoice) {
+      localStorage.setItem('theme', isDarkMode ? 'dark' : 'light');
     }
-  }, [isDarkMode]);
+  }, [isDarkMode, hasThemeChoice]);
+
+  // Track system theme changes until the user picks one explicitly
+  useEffect(() => {
+    if (hasThemeChoice || !window.matchMedia) return;
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setIsDarkMode(e.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, [hasThemeChoice]);
 
   const toggleTheme = () => {
+    setHasThemeChoice(true);
     setIsDarkMode(!isDarkMode);
   };
 
@@ -135,15 +144,6 @@ const App: React.FC = () => {
     if (userProfile) {
       return (
         <div className="dashboard">
-          <div className="dashboard-header">
-            <button
-              onClick={() => setShowResetConfirm(true)}
-              className="reset-button"
-            >
-              Reset Profile
-            </button>
-          </div>
-
           <ConfirmDialog
             isOpen={showResetConfirm}
             title="Reset your profile?"
@@ -170,8 +170,6 @@ const App: React.FC = () => {
             isOpen={isCloudSyncPanelOpen}
             onClose={() => setIsCloudSyncPanelOpen(false)}
           />
-
-          <CalendarLegend />
 
           <CalendarView
             weeklyBalances={weeklyBalances}
@@ -221,17 +219,26 @@ const App: React.FC = () => {
   return (
     <div className="app">
       <header className="app-header">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-          <h1>JPL Vacation Forecast 🌴</h1>
-          <div style={{ display: 'flex', gap: '12px', marginLeft: 'auto', alignItems: 'center' }}>
+        <div className="app-header-inner">
+          <div className="app-brand">
+            <AppMark size={30} />
+            <h1>
+              <span className="brand-org">JPL</span> Vacation Forecast
+            </h1>
+          </div>
+          <div className="app-header-actions">
             <SyncStatusIndicator onClick={() => setIsCloudSyncPanelOpen(!isCloudSyncPanelOpen)} />
             <button
               onClick={toggleTheme}
-              className="reset-button"
+              className="icon-btn"
               aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDarkMode ? 'Light mode' : 'Dark mode'}
             >
-              {isDarkMode ? '☀️ Light Mode' : '🌙 Dark Mode'}
+              {isDarkMode ? <SunIcon /> : <MoonIcon />}
             </button>
+            {userProfile && (
+              <HeaderMenu onResetProfile={() => setShowResetConfirm(true)} />
+            )}
           </div>
         </div>
       </header>
