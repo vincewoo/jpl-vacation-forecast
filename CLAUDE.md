@@ -14,6 +14,7 @@ The application follows a hierarchical component structure:
 - **CalendarView**: Visual calendar interface for vacation planning
 - **VacationRecommender**: AI-powered vacation opportunity finder with composite scoring
 - **BalanceSummary**: Headline numbers above the calendar (balance today, end of this/next year, lowest point in the next 2 years) plus a 320h-cap warning
+- **BalanceChart**: Area chart of the projected end-of-week balance (1/2/5-year range, Chart/Table toggle), lazy-loaded so Recharts stays out of the main bundle
 - **ConfirmDialog**: Reusable confirmation dialog (used for Reset Profile)
 - **HeaderMenu**: Header overflow (⋮) menu holding rarely used/destructive actions (Reset profile)
 - **Icons**: Inline SVG icon set (`src/components/Icons/Icons.tsx`); no emoji in the UI
@@ -186,6 +187,15 @@ export const parseDate = (dateStr: string): Date => {
 **Rationale**: Checking only the balance at the new vacation's end date would let it silently push a later planned vacation negative.
 
 **Implementation**: `previewVacation` (in `useVacationCalculator`) runs the weekly engine once with the candidate included and returns `{ canAfford, lowestBalance, lowestBalanceWeekEnd, balanceAfter }`; `canAffordVacation` is built on it, and the selection toast and edit modal use it for live previews. `calculateProjectedBalance` and `calculateMinimumProjectedBalance` also run on the same weekly engine as the calendar (`calculateWeeklyBalances`), so validation always agrees with the displayed balances — including the 320-hour cap, Personal Day rollover, and vacations in progress at the target date.
+
+### Balance Chart
+**Implementation** ([src/components/BalanceChart/BalanceChart.tsx](src/components/BalanceChart/BalanceChart.tsx)):
+- Plots `weeklyBalances[].endingBalance` from today (or the balance date) forward, one point per week placed on its **Saturday**, matching the calendar's balance tiles
+- Weeks that use vacation hours are shaded in the vacation color; the tooltip shows the week, balance, hours earned/used and trip names
+- The 320h cap line (dashed, labelled) appears once the forecast gets within 75% of it; below zero the line and fill turn red (a gradient split at the zero offset, only applied when there are negative values because a gradient on a flat line's zero-height bounding box renders nothing)
+- Colors come from the CSS tokens via `getComputedStyle`, re-read when the `dark` class changes on `<html>`
+- Table view lists month-end balances and hours used per month (also serves as the accessible alternative)
+- Loaded with `React.lazy` from App.tsx; `.balance-chart-placeholder` in App.css reserves its height while it loads
 
 ## Holiday Management
 

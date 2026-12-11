@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useVacationCalculator } from './hooks/useVacationCalculator';
 import { useHolidays } from './hooks/useHolidays';
 import { useAuth } from './hooks/useAuth';
@@ -9,6 +9,8 @@ import { SyncStatusIndicator } from './components/CloudSync/SyncStatusIndicator'
 import WelcomeScreen from './components/WelcomeScreen/WelcomeScreen';
 import LoadingScreen from './components/LoadingScreen/LoadingScreen';
 import BalanceSummary from './components/BalanceSummary/BalanceSummary';
+// Recharts is large; load the chart separately so it doesn't delay first paint
+const BalanceChart = lazy(() => import('./components/BalanceChart/BalanceChart'));
 import ConfirmDialog from './components/ConfirmDialog/ConfirmDialog';
 import HeaderMenu from './components/HeaderMenu/HeaderMenu';
 import { AppMark, MoonIcon, SunIcon } from './components/Icons/Icons';
@@ -165,6 +167,10 @@ const App: React.FC = () => {
             plannedVacations={plannedVacations}
             holidays={holidays}
           />
+
+          <Suspense fallback={<div className="balance-chart-placeholder card" aria-hidden="true" />}>
+            <BalanceChart userProfile={userProfile} weeklyBalances={weeklyBalances} />
+          </Suspense>
 
           <CloudSyncSettings
             isOpen={isCloudSyncPanelOpen}

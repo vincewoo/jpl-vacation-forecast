@@ -96,3 +96,14 @@
     display: none;
   }
 }
+
+/* Holds the chart's space while its code loads */
+.balance-chart-placeholder {
+  height: 318px;
+}
+
+@media (max-width: 768px) {
+  .balance-chart-placeholder {
+    height: 300px;
+  }
+}
