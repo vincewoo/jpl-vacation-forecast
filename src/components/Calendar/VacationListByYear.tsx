@@ -58,10 +58,10 @@ const VacationListByYear: React.FC<VacationListByYearProps> = ({
 
     const result: StatusGroup[] = [];
 
-    // Build upcoming group (most recent years first)
+    // Build upcoming group (soonest year first)
     const upcomingYears = Object.keys(groups.upcoming)
       .map((y) => parseInt(y, 10))
-      .sort((a, b) => b - a);
+      .sort((a, b) => a - b);
     if (upcomingYears.length > 0) {
       result.push({
         status: 'upcoming',

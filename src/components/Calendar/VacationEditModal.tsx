@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { PlannedVacation, WorkSchedule, Holiday } from '../../types';
+import { PlannedVacation, WorkSchedule, Holiday, VacationPreview } from '../../types';
 import { calculateVacationHoursForRange } from '../../utils/workScheduleUtils';
 import { parseDate } from '../../utils/dateUtils';
 import { MAX_DESCRIPTION_LENGTH } from '../../utils/validation';
@@ -17,6 +17,7 @@ interface VacationEditModalProps {
     canAfford: boolean;
     projectedBalance: number;
   };
+  previewVacation: (vacation: Omit<PlannedVacation, 'id'> & { id?: string }, excludeVacationId?: string) => VacationPreview;
 }
 
 const VacationEditModal: React.FC<VacationEditModalProps> = ({
@@ -29,13 +30,13 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
   onDelete,
   onClose,
   canAffordVacation,
+  previewVacation,
 }) => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [description, setDescription] = useState('');
   const [personalDayUsed, setPersonalDayUsed] = useState(false);
   const [error, setError] = useState('');
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Initialize form fields when vacation changes
   useEffect(() => {
@@ -45,7 +46,6 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
       setDescription(vacation.description || '');
       setPersonalDayUsed(vacation.personalDayUsed || false);
       setError('');
-      setShowDeleteConfirm(false);
     }
   }, [vacation]);
 
@@ -67,6 +67,18 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
       return 0;
     }
   }, [startDate, endDate, workSchedule, holidays, personalDayUsed]);
+
+  // Live projection of the balance with the edited dates, replacing the
+  // original vacation. Null while the dates are incomplete or inverted.
+  const projection = useMemo(() => {
+    if (!vacation || !isOpen || !startDate || !endDate) return null;
+    try {
+      if (parseDate(endDate) < parseDate(startDate)) return null;
+    } catch {
+      return null;
+    }
+    return previewVacation({ startDate, endDate, personalDayUsed }, vacation.id);
+  }, [vacation, isOpen, startDate, endDate, personalDayUsed, previewVacation]);
 
   const handleSave = () => {
     if (!vacation) return;
@@ -146,20 +158,14 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
     onClose();
   };
 
+  // Deleting shows an Undo toast, so no confirmation step is needed here
   const handleDelete = () => {
     if (!vacation) return;
-
-    if (!showDeleteConfirm) {
-      setShowDeleteConfirm(true);
-      return;
-    }
-
     onDelete(vacation.id);
     onClose();
   };
 
   const handleClose = () => {
-    setShowDeleteConfirm(false);
     onClose();
   };
 
@@ -248,8 +254,32 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
             </label>
           </div>
 
-          <div className="hours-estimate" aria-live="polite">
-            <strong>Hours needed:</strong> {hours.toFixed(2)}
+          <div
+            className={`hours-estimate ${projection && !projection.canAfford ? 'is-invalid' : ''}`}
+            aria-live="polite"
+          >
+            <div className="estimate-row">
+              <span>Vacation hours</span>
+              <strong>{hours.toFixed(1)}h</strong>
+            </div>
+            {projection && (
+              <div className="estimate-row">
+                <span>Balance after this trip</span>
+                <strong>{projection.balanceAfter.toFixed(1)}h</strong>
+              </div>
+            )}
+            {projection && !projection.canAfford && (
+              <div className="estimate-warning">
+                Not enough balance — it would drop to {projection.lowestBalance.toFixed(1)}h
+                {projection.lowestBalanceWeekEnd
+                  ? ` (week ending ${parseDate(projection.lowestBalanceWeekEnd).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })})`
+                  : ''}
+              </div>
+            )}
           </div>
 
           {error && <div className="error-message">{error}</div>}
@@ -260,7 +290,7 @@ const VacationEditModal: React.FC<VacationEditModalProps> = ({
               onClick={handleDelete}
               className="delete-button"
             >
-              {showDeleteConfirm ? 'Confirm Delete' : 'Delete'}
+              Delete
             </button>
             <div className="right-actions">
               <button

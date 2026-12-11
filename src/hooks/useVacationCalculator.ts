@@ -1,12 +1,13 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   UserProfile,
   PlannedVacation,
+  VacationPreview,
   Holiday,
   WeeklyBalance,
   AnnualSummary
 } from '../types';
-import { calculateWeeklyBalances, calculateAnnualSummary, calculateMinimumProjectedBalance } from '../utils/balanceCalculator';
+import { calculateWeeklyBalances, calculateAnnualSummary } from '../utils/balanceCalculator';
 import { parseDate } from '../utils/dateUtils';
 import { useLocalStorage } from './useLocalStorage';
 import {
@@ -100,26 +101,34 @@ export const useVacationCalculator = () => {
     setPlannedVacations(prev => prev.filter(v => v.id !== id));
   };
 
-  // Validation helper - check if a vacation can be afforded
-  // If excludeVacationId is provided, that vacation is excluded from the calculation
-  // (useful when editing an existing vacation)
+  // Put back a deleted vacation with its original id (used by "Undo")
+  const restorePlannedVacation = (vacation: PlannedVacation) => {
+    setPlannedVacations(prev =>
+      prev.some(v => v.id === vacation.id) ? prev : [...prev, vacation]
+    );
+  };
+
+  // Project the forecast with a candidate vacation included (replacing
+  // excludeVacationId when editing). Runs the same weekly engine as the
+  // calendar, so the preview always matches the displayed balances.
   //
   // Affordability means the projected balance never dips below zero anywhere in
   // the forecast with the candidate vacation included — checking only the
   // candidate's end date would let it silently push a later planned vacation
   // negative.
-  const canAffordVacation = (
+  const previewVacation = useCallback((
     vacation: Omit<PlannedVacation, 'id'> & { id?: string },
     excludeVacationId?: string
-  ): { canAfford: boolean; projectedBalance: number } => {
-    if (!userProfile) return { canAfford: false, projectedBalance: 0 };
+  ): VacationPreview => {
+    if (!userProfile) {
+      return { canAfford: false, lowestBalance: 0, lowestBalanceWeekEnd: null, balanceAfter: 0 };
+    }
 
-    // Filter out the vacation being edited (if any)
     const filteredVacations = excludeVacationId
       ? plannedVacations.filter(v => v.id !== excludeVacationId)
       : plannedVacations;
 
-    const projectedBalance = calculateMinimumProjectedBalance(
+    const weeks = calculateWeeklyBalances(
       userProfile,
       forecastPeriod.startDate,
       forecastPeriod.endDate,
@@ -127,11 +136,37 @@ export const useVacationCalculator = () => {
       holidays
     );
 
+    let lowestBalance = userProfile.currentBalance;
+    let lowestBalanceWeekEnd: string | null = null;
+    let balanceAfter: number | null = null;
+    for (const week of weeks) {
+      if (week.endingBalance < lowestBalance) {
+        lowestBalance = week.endingBalance;
+        lowestBalanceWeekEnd = week.weekEndDate;
+      }
+      if (balanceAfter === null && week.weekEndDate >= vacation.endDate) {
+        balanceAfter = week.endingBalance;
+      }
+    }
+
     return {
-      canAfford: projectedBalance >= 0,
-      projectedBalance
+      canAfford: lowestBalance >= 0,
+      lowestBalance,
+      lowestBalanceWeekEnd,
+      balanceAfter: balanceAfter ?? userProfile.currentBalance,
     };
-  };
+  }, [userProfile, plannedVacations, forecastPeriod, holidays]);
+
+  // Validation helper - check if a vacation can be afforded
+  // If excludeVacationId is provided, that vacation is excluded from the calculation
+  // (useful when editing an existing vacation)
+  const canAffordVacation = useCallback((
+    vacation: Omit<PlannedVacation, 'id'> & { id?: string },
+    excludeVacationId?: string
+  ): { canAfford: boolean; projectedBalance: number } => {
+    const { canAfford, lowestBalance } = previewVacation(vacation, excludeVacationId);
+    return { canAfford, projectedBalance: lowestBalance };
+  }, [previewVacation]);
 
   return {
     userProfile,
@@ -140,11 +175,13 @@ export const useVacationCalculator = () => {
     addPlannedVacation,
     updatePlannedVacation,
     deletePlannedVacation,
+    restorePlannedVacation,
     holidays,
     setHolidays,
     weeklyBalances,
     annualSummaries,
     forecastPeriod,
     canAffordVacation,
+    previewVacation,
   };
 };

@@ -1,20 +1,31 @@
 import React from 'react';
 import { CalendarDayInfo } from '../../types';
+import { parseDate } from '../../utils/dateUtils';
 import { MAX_VACATION_BALANCE, BALANCE_WARNING_THRESHOLD, LOW_BALANCE_WARNING_THRESHOLD } from '../../utils/balanceCalculator';
 
 interface CalendarTileProps {
   dayInfo: CalendarDayInfo | undefined;
-  isInSelectionRange: boolean;
-  isSelectionStart: boolean;
-  isSelectionEnd: boolean;
 }
 
-const CalendarTile: React.FC<CalendarTileProps> = ({
-  dayInfo,
-  isInSelectionRange,
-  isSelectionStart,
-  isSelectionEnd,
-}) => {
+const formatShort = (dateStr: string): string =>
+  parseDate(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+const balanceTooltip = (dayInfo: CalendarDayInfo): string => {
+  const parts: string[] = [];
+  if (dayInfo.balanceWeekStartDate && dayInfo.balanceWeekEndDate) {
+    parts.push(
+      `Balance at end of week ${formatShort(dayInfo.balanceWeekStartDate)} – ${formatShort(dayInfo.balanceWeekEndDate)}`
+    );
+  } else {
+    parts.push('Balance at end of week');
+  }
+  if (dayInfo.accrualRate !== undefined) {
+    parts.push(`+${dayInfo.accrualRate.toFixed(2)}h accrued this week`);
+  }
+  return parts.join('\n');
+};
+
+const CalendarTile: React.FC<CalendarTileProps> = ({ dayInfo }) => {
   if (!dayInfo) return null;
 
   return (
@@ -43,7 +54,7 @@ const CalendarTile: React.FC<CalendarTileProps> = ({
         )}
       </div>
 
-      {/* Sunday balance display */}
+      {/* End-of-week balance, shown on Saturday (end of the row) */}
       {dayInfo.balance !== undefined && (
         <div
           className={`balance-display ${
@@ -57,16 +68,11 @@ const CalendarTile: React.FC<CalendarTileProps> = ({
               ? 'low-warning'
               : 'positive'
           }`}
-          title={dayInfo.accrualRate !== undefined ? `Accrual rate: +${dayInfo.accrualRate.toFixed(2)} hours` : undefined}
+          title={balanceTooltip(dayInfo)}
         >
           {dayInfo.balance.toFixed(1)}h
         </div>
       )}
-
-      {/* Selection range highlighting */}
-      {isInSelectionRange && <div className="selection-overlay" />}
-      {isSelectionStart && <div className="selection-start-marker" />}
-      {isSelectionEnd && <div className="selection-end-marker" />}
     </div>
   );
 };

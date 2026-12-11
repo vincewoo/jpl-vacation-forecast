@@ -9,6 +9,7 @@ import {
   UserProfile,
   DayType,
   CalendarDayInfo,
+  VacationPreview,
 } from '../../types';
 import { formatDate, parseDate, dateToInteger } from '../../utils/dateUtils';
 import { mapWeeklyBalancesToDays } from '../../utils/calendarDataMapper';
@@ -27,11 +28,24 @@ interface CalendarViewProps {
   onAddVacation: (vacation: Omit<PlannedVacation, 'id'>) => void;
   onUpdateVacation: (id: string, updates: Partial<PlannedVacation>) => void;
   onDeleteVacation: (id: string) => void;
+  onRestoreVacation: (vacation: PlannedVacation) => void;
   canAffordVacation: (vacation: Omit<PlannedVacation, 'id'> & { id?: string }, excludeVacationId?: string) => {
     canAfford: boolean;
     projectedBalance: number;
   };
+  previewVacation: (vacation: Omit<PlannedVacation, 'id'> & { id?: string }, excludeVacationId?: string) => VacationPreview;
 }
+
+// How long the "Deleted … Undo" toast stays up
+const UNDO_TIMEOUT_MS = 8000;
+
+const formatShortDate = (date: Date): string =>
+  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+const formatRange = (start: Date, end: Date): string =>
+  start.getTime() === end.getTime()
+    ? formatShortDate(start)
+    : `${formatShortDate(start)} – ${formatShortDate(end)}`;
 
 type SelectionMode = 'idle' | 'selecting';
 type ViewMode = '2-month' | '6-month' | '12-month';
@@ -69,8 +83,6 @@ interface MonthCalendarProps {
   // months on every hover while a selection is in progress.
   selStartTs: number | null;
   selEndTs: number | null;
-  anchorTs: number | null;
-  hoverTs: number | null;
   isSelecting: boolean;
   onDayClick: (date: Date) => void;
   onDayHover: (date: Date) => void;
@@ -81,8 +93,6 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
   dayDataMap,
   selStartTs,
   selEndTs,
-  anchorTs,
-  hoverTs,
   isSelecting,
   onDayClick,
   onDayHover,
@@ -136,13 +146,7 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
     ({ date, view }: { date: Date; view: string }) => {
       if (view !== 'month') return null;
 
-      const dateTime = date.getTime();
       const dayInfo = dayDataMap.get(dateToInteger(date));
-      const isInRange =
-        selStartTs !== null && selEndTs !== null &&
-        dateTime >= selStartTs && dateTime <= selEndTs;
-      const isStart = anchorTs !== null && dateTime === anchorTs;
-      const isEnd = hoverTs !== null && dateTime === hoverTs && isSelecting;
 
       return (
         <div
@@ -153,16 +157,11 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
             }
           }}
         >
-          <CalendarTile
-            dayInfo={dayInfo}
-            isInSelectionRange={isInRange}
-            isSelectionStart={isStart}
-            isSelectionEnd={isEnd}
-          />
+          <CalendarTile dayInfo={dayInfo} />
         </div>
       );
     },
-    [dayDataMap, selStartTs, selEndTs, anchorTs, hoverTs, isSelecting, onDayHover]
+    [dayDataMap, isSelecting, onDayHover]
   );
 
   return (
@@ -191,7 +190,9 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   onAddVacation,
   onUpdateVacation,
   onDeleteVacation,
+  onRestoreVacation,
   canAffordVacation,
+  previewVacation,
 }) => {
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('idle');
   const [startDate, setStartDate] = useState<Date | null>(null);
@@ -201,6 +202,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   );
   const [showEditModal, setShowEditModal] = useState(false);
   const [error, setError] = useState('');
+  const [recentlyDeleted, setRecentlyDeleted] = useState<PlannedVacation | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     const savedViewMode = localStorage.getItem('jpl-vacation-calendar-view-mode');
     return (savedViewMode as ViewMode) || '2-month';
@@ -258,6 +260,43 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     }
     return null;
   }, [selectionMode, startDate, hoverDate]);
+
+  // Live cost and balance preview for the range being selected
+  const selectionPreview = useMemo(() => {
+    if (!selectionRange) return null;
+    const { start, end } = selectionRange;
+    const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+    const hours = calculateVacationHoursForRange(start, end, userProfile.workSchedule, holidays);
+    const overlap = plannedVacations.find(
+      (v) => start <= parseDate(v.endDate) && end >= parseDate(v.startDate)
+    );
+    if (overlap) {
+      return { start, end, days, hours, overlap, projection: null };
+    }
+    const projection = previewVacation({
+      startDate: formatDate(start),
+      endDate: formatDate(end),
+    });
+    return { start, end, days, hours, overlap: null, projection };
+  }, [selectionRange, userProfile.workSchedule, holidays, plannedVacations, previewVacation]);
+
+  // Delete with an Undo toast instead of a confirmation prompt
+  const handleDeleteVacation = useCallback((id: string) => {
+    const vacation = plannedVacations.find((v) => v.id === id);
+    onDeleteVacation(id);
+    if (vacation) setRecentlyDeleted(vacation);
+  }, [plannedVacations, onDeleteVacation]);
+
+  const handleUndoDelete = () => {
+    if (recentlyDeleted) onRestoreVacation(recentlyDeleted);
+    setRecentlyDeleted(null);
+  };
+
+  useEffect(() => {
+    if (!recentlyDeleted) return;
+    const timer = setTimeout(() => setRecentlyDeleted(null), UNDO_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [recentlyDeleted]);
 
   // Handle day click
   const handleDayClick = (date: Date) => {
@@ -335,6 +374,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     // Case 3: Idle click on a free date -> Start new selection
     setSelectionMode('selecting');
     setStartDate(date);
+    // Seed the hover so the preview shows a one-day range right away
+    setHoverDate(date);
     setError('');
   };
 
@@ -466,7 +507,6 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   const monthSelectionProps = (monthDate: Date) => {
     const visibleStart = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1 - 7).getTime();
     const visibleEnd = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 14).getTime();
-    const inVisibleRange = (ts: number) => ts >= visibleStart && ts <= visibleEnd;
 
     const selStartTs = selectionRange ? selectionRange.start.getTime() : null;
     const selEndTs = selectionRange ? selectionRange.end.getTime() : null;
@@ -474,41 +514,14 @@ const CalendarView: React.FC<CalendarViewProps> = ({
       selStartTs !== null && selEndTs !== null &&
       selStartTs <= visibleEnd && selEndTs >= visibleStart;
 
-    const anchorTs = startDate ? startDate.getTime() : null;
-    const hoverTs = hoverDate ? hoverDate.getTime() : null;
-
     return {
       selStartTs: selectionTouchesMonth ? selStartTs : null,
       selEndTs: selectionTouchesMonth ? selEndTs : null,
-      anchorTs: anchorTs !== null && inVisibleRange(anchorTs) ? anchorTs : null,
-      hoverTs: hoverTs !== null && inVisibleRange(hoverTs) ? hoverTs : null,
     };
   };
 
   return (
     <div className="calendar-view">
-      <div className="banner-container">
-        {selectionMode === 'selecting' && (
-          <div className="selection-banner">
-            <span>
-              Selecting vacation: Click the end date or{' '}
-              <button onClick={cancelSelection} className="cancel-link">
-                Cancel
-              </button>
-            </span>
-          </div>
-        )}
-
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
-            <button onClick={() => setError('')} className="close-error">
-              ×
-            </button>
-          </div>
-        )}
-      </div>
-
       <div className="calendar-header-controls">
         <div className="view-toggle-buttons" role="group" aria-label="Calendar View Duration">
           <button
@@ -638,12 +651,13 @@ const CalendarView: React.FC<CalendarViewProps> = ({
         holidays={holidays}
         allVacations={plannedVacations}
         onSave={onUpdateVacation}
-        onDelete={onDeleteVacation}
+        onDelete={handleDeleteVacation}
         onClose={() => {
           setShowEditModal(false);
           setEditingVacation(null);
         }}
         canAffordVacation={canAffordVacation}
+        previewVacation={previewVacation}
       />
 
       <VacationListByYear
@@ -654,8 +668,80 @@ const CalendarView: React.FC<CalendarViewProps> = ({
           setEditingVacation(vacation);
           setShowEditModal(true);
         }}
-        onDelete={onDeleteVacation}
+        onDelete={handleDeleteVacation}
       />
+
+      {/* Floating status area: fixed to the bottom of the viewport so it never
+          shifts the calendar and stays visible in the 6/12-month views */}
+      <div className="toast-stack">
+        {selectionMode === 'selecting' && (
+          <div
+            className={`toast selection-toast ${
+              selectionPreview && (selectionPreview.overlap || !selectionPreview.projection?.canAfford)
+                ? 'is-invalid'
+                : ''
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <div className="toast-body">
+              {selectionPreview ? (
+                <>
+                  <div className="toast-title">
+                    {formatRange(selectionPreview.start, selectionPreview.end)}
+                    <span className="toast-meta">
+                      {selectionPreview.days} {selectionPreview.days === 1 ? 'day' : 'days'} off ·{' '}
+                      {selectionPreview.hours.toFixed(1)}h of vacation
+                    </span>
+                  </div>
+                  <div className="toast-detail">
+                    {selectionPreview.overlap
+                      ? `Overlaps your vacation ${formatRange(
+                          parseDate(selectionPreview.overlap.startDate),
+                          parseDate(selectionPreview.overlap.endDate)
+                        )}`
+                      : selectionPreview.projection && !selectionPreview.projection.canAfford
+                      ? `Not enough balance — it would drop to ${selectionPreview.projection.lowestBalance.toFixed(1)}h${
+                          selectionPreview.projection.lowestBalanceWeekEnd
+                            ? ` (week ending ${formatShortDate(parseDate(selectionPreview.projection.lowestBalanceWeekEnd))})`
+                            : ''
+                        }`
+                      : selectionPreview.projection
+                      ? `Balance after: ${selectionPreview.projection.balanceAfter.toFixed(1)}h · click the last day to add`
+                      : null}
+                  </div>
+                </>
+              ) : (
+                <div className="toast-title">Click the last day of your vacation</div>
+              )}
+            </div>
+            <button onClick={cancelSelection} className="toast-action">
+              Cancel <kbd>Esc</kbd>
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <div className="toast error-toast" role="alert">
+            <div className="toast-body">{error}</div>
+            <button onClick={() => setError('')} className="toast-close" aria-label="Dismiss">
+              ×
+            </button>
+          </div>
+        )}
+
+        {recentlyDeleted && (
+          <div className="toast undo-toast" role="status">
+            <div className="toast-body">
+              Deleted {recentlyDeleted.description ? `“${recentlyDeleted.description}” ` : 'vacation '}
+              ({formatRange(parseDate(recentlyDeleted.startDate), parseDate(recentlyDeleted.endDate))})
+            </div>
+            <button onClick={handleUndoDelete} className="toast-action">
+              Undo
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

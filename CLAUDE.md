@@ -13,7 +13,8 @@ The application follows a hierarchical component structure:
 - **VacationPlanner**: Vacation entry management (list view)
 - **CalendarView**: Visual calendar interface for vacation planning
 - **VacationRecommender**: AI-powered vacation opportunity finder with composite scoring
-- **BalanceTracker**: Week-by-week balance forecasting and annual summaries
+- **BalanceSummary**: Headline numbers above the calendar (balance today, end of this/next year, lowest point in the next 2 years) plus a 320h-cap warning
+- **ConfirmDialog**: Reusable confirmation dialog (used for Reset Profile)
 - **CloudSync**: Optional Google sign-in for cross-device data synchronization
 
 ### State Management
@@ -101,10 +102,14 @@ export const parseDate = (dateStr: string): Date => {
 
 **User Flow**:
 1. First click: Start selection (sets start date)
-2. Hover: Preview selection range
+2. Hover: Preview selection range; a toast fixed to the bottom of the viewport shows days off, vacation hours, and the balance after the trip (or why it can't be added: overlap / not enough balance)
 3. Second click: Complete selection and create vacation
-4. Click existing vacation: Open edit modal
+4. Click existing vacation: Open edit modal (which shows the balance after the edited trip)
 5. ESC key: Cancel selection
+
+**Feedback toasts**: Selection preview, errors, and "Deleted … Undo" all render in a fixed bottom toast stack (`.toast-stack` in Calendar.css) so they never shift the calendar layout and stay visible in 6/12-month views. Deleting a vacation (list or modal) shows an Undo toast for 8 seconds instead of a confirmation prompt; undo restores it with its original id via `restorePlannedVacation`.
+
+**Today marker**: react-calendar's `react-calendar__tile--now` tile gets a filled circle behind the date number, so it's visible on any day type (RDO, holiday, vacation).
 
 **Benefits**:
 - Intuitive drag-like selection without complex drag handlers
@@ -173,7 +178,9 @@ export const parseDate = (dateStr: string): Date => {
 - VacationEditModal allows toggling Personal Day usage per vacation
 
 ### Week-by-Week Projection
-**Decision**: Weeks run Monday through Sunday; the calendar shows each week's ending balance on its Sunday tile.
+**Decision**: Weeks run Monday through Sunday for the math, but the calendar grid is Sunday-first; each week's ending balance is shown on its **Saturday** tile.
+
+**Why Saturday**: In a Sunday-first grid, a Mon–Sun week's workdays (Mon–Fri) all sit in the row that starts the Sunday before. Sunday is never a workday, so the week's balance is final by Saturday — showing it on Saturday puts it at the end of the row it belongs to. (Showing it on Sunday put it at the *start* of the following row, next to the wrong week's days.) `mapWeeklyBalancesToDays` keys each week by its Saturday (`weekEndDate - 1`) and attaches `balanceWeekStartDate`/`balanceWeekEndDate` for the tile tooltip.
 
 **Implementation** ([src/utils/balanceCalculator.ts](src/utils/balanceCalculator.ts)):
 - Start with current balance
@@ -188,7 +195,7 @@ export const parseDate = (dateStr: string): Date => {
 
 **Rationale**: Checking only the balance at the new vacation's end date would let it silently push a later planned vacation negative.
 
-**Implementation**: `calculateProjectedBalance` and `calculateMinimumProjectedBalance` both run on the same weekly engine as the calendar (`calculateWeeklyBalances`), so validation always agrees with the displayed balances — including the 320-hour cap, Personal Day rollover, and vacations in progress at the target date.
+**Implementation**: `previewVacation` (in `useVacationCalculator`) runs the weekly engine once with the candidate included and returns `{ canAfford, lowestBalance, lowestBalanceWeekEnd, balanceAfter }`; `canAffordVacation` is built on it, and the selection toast and edit modal use it for live previews. `calculateProjectedBalance` and `calculateMinimumProjectedBalance` also run on the same weekly engine as the calendar (`calculateWeeklyBalances`), so validation always agrees with the displayed balances — including the 320-hour cap, Personal Day rollover, and vacations in progress at the target date.
 
 ## Holiday Management
 
@@ -559,7 +566,7 @@ const isBracketed = (
 
 When making changes, manually test:
 1. **Timezone handling**: Test in Pacific, Eastern, UTC timezones (especially around DST transitions)
-2. **Saturday balances**: Ensure Saturday shows correct balance, not blank
+2. **Saturday balances**: Each Saturday tile shows the ending balance of the Mon–Sun week whose workdays are in that row; no other day shows a balance
 3. **RDO calculation**: Verify odd-Friday pattern across year boundaries for 9/80 schedules
 4. **Accrual transitions**: Test when years of service crosses the 4-year or 9-year thresholds
 5. **Anniversary boundaries**: Ensure weeks containing anniversaries get correct accrual rate

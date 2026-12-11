@@ -102,12 +102,22 @@ export interface CalendarDay {
 }
 
 export interface CalendarDayInfo extends CalendarDay {
-  balance?: number; // Only for Sundays - ending balance for the week
-  accrualRate?: number; // Only for Sundays - accrual rate for that week in hours
+  balance?: number; // Only for Saturdays - ending balance of the Mon–Sun week that ends the next day
+  accrualRate?: number; // Only for Saturdays - hours accrued that week
+  balanceWeekStartDate?: string; // Only for Saturdays - Monday of the week the balance belongs to
+  balanceWeekEndDate?: string; // Only for Saturdays - Sunday of the week the balance belongs to
   isInVacation?: boolean;
   vacationId?: string; // For clicking to edit
   isHoliday?: boolean;
   holidayName?: string;
   isRDO?: boolean;
   isPersonalDayStart?: boolean; // If this day is the start of a vacation using the personal day
+}
+
+// Result of projecting the forecast with a candidate vacation included
+export interface VacationPreview {
+  canAfford: boolean; // Balance never drops below zero anywhere in the forecast
+  lowestBalance: number; // Lowest weekly ending balance across the forecast
+  lowestBalanceWeekEnd: string | null; // Week (Sunday) of the lowest balance; null if it's the starting balance
+  balanceAfter: number; // Ending balance of the week the vacation ends in
 }

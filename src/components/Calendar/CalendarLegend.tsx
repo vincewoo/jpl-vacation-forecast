@@ -27,7 +27,7 @@ const CalendarLegend: React.FC = () => {
         </div>
         <div className="legend-item">
           <span className="legend-box balance-positive"></span>
-          <span className="legend-label">Balance (on Sundays)</span>
+          <span className="legend-label">End-of-week balance (Sat)</span>
         </div>
       </div>
     </div>
