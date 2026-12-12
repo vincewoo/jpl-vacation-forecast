@@ -62,6 +62,21 @@ export interface PlannedVacation {
 }
 
 /**
+ * Time held for a trip without fixed dates ("a week sometime in summer").
+ * The forecast takes its hours at the start of the window (or the balance
+ * date, if later): the earliest it could happen, so the budget is safe
+ * wherever in the window it ends up.
+ */
+export interface PlaceholderTrip {
+  id: string;
+  windowStart: string; // ISO date: earliest the trip could start
+  windowEnd: string; // ISO date: latest the trip could end
+  days: number; // Days off in a row (calendar days), used to find dates
+  hours: number; // Vacation hours held in the forecast
+  description?: string;
+}
+
+/**
  * A named set of planned vacations ("what-if" plan). The active plan's
  * vacations live in the regular planned-vacations storage key, so its
  * `vacations` here is left empty while it's active.
@@ -70,6 +85,8 @@ export interface VacationPlan {
   id: string;
   name: string;
   vacations: PlannedVacation[];
+  /** Placeholder trips; like vacations, the active plan's live in their own key */
+  placeholders?: PlaceholderTrip[];
 }
 
 export interface VacationPlansState {
@@ -86,6 +103,8 @@ export interface WeeklyBalance {
   used: number;
   endingBalance: number;
   forfeited: number; // Hours lost to the 320h cap this week (0 when under the cap)
+  held: number; // Hours held for placeholder trips this week (not included in `used`)
+  heldTrips: PlaceholderTrip[]; // Placeholder trips whose hours are held this week
   plannedVacations: PlannedVacation[];
   holidays: Holiday[];
   rdoDays: string[]; // ISO date strings for 9/80 schedules

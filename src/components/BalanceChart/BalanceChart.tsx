@@ -48,6 +48,9 @@ interface ChartPoint {
   balance: number;
   accrued: number;
   used: number;
+  /** Hours held for placeholder trips, and their names */
+  held: number;
+  heldTrips: string[];
   weekStart: string;
   weekEnd: string;
   trips: string[];
@@ -156,6 +159,12 @@ const ChartTooltip: React.FC<
               <span>−{point.used.toFixed(1)}h</span>
             </div>
           )}
+          {point.held > 0 && (
+            <div className="tooltip-row">
+              <span>Held for {point.heldTrips.join(', ')}</span>
+              <span>−{point.held.toFixed(1)}h</span>
+            </div>
+          )}
         </>
       )}
       {point.trips.length > 0 && (
@@ -230,6 +239,8 @@ const BalanceChart: React.FC<BalanceChartProps> = ({
         balance: Math.round(week.endingBalance * 10) / 10,
         accrued: week.accrued,
         used: week.used,
+        held: week.held,
+        heldTrips: week.heldTrips.map((p) => p.description || 'Flexible trip'),
         weekStart: week.weekStartDate,
         weekEnd: week.weekEndDate,
         trips: Array.from(

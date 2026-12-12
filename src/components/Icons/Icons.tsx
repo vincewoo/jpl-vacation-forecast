@@ -162,3 +162,17 @@ export const AppMark: React.FC<{ size?: number }> = ({ size = 32 }) => (
     <circle cx="16" cy="19.5" r="2.5" fill="#fde68a" />
   </svg>
 );
+
+export const SearchIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  </Svg>
+);
+
+export const RulerIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="17" rx="2" />
+    <path d="M3 9h18M8 2v4M16 2v4M10 14h4" />
+  </Svg>
+);

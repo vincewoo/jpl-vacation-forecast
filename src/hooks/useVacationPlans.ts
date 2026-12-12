@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import {
   Holiday,
+  PlaceholderTrip,
   PlannedVacation,
   UserProfile,
   VacationPlan,
@@ -33,6 +34,8 @@ export interface PlanForecast {
 interface UseVacationPlansArgs {
   plannedVacations: PlannedVacation[];
   replacePlannedVacations: (vacations: PlannedVacation[]) => void;
+  placeholders: PlaceholderTrip[];
+  replacePlaceholders: (placeholders: PlaceholderTrip[]) => void;
   userProfile: UserProfile | null;
   holidays: Holiday[];
   forecastPeriod: { startDate: Date; endDate: Date };
@@ -51,6 +54,8 @@ export const cleanPlanName = (name: string): string =>
 export const useVacationPlans = ({
   plannedVacations,
   replacePlannedVacations,
+  placeholders,
+  replacePlaceholders,
   userProfile,
   holidays,
   forecastPeriod,
@@ -63,13 +68,13 @@ export const useVacationPlans = ({
   );
   const state = storedState ?? implicitState();
 
-  // Plans with the active one's vacations filled in from the live list
+  // Plans with the active one's vacations and placeholders filled in from the live lists
   const plans: VacationPlan[] = useMemo(
     () =>
       state.plans.map((plan) =>
-        plan.id === state.activePlanId ? { ...plan, vacations: plannedVacations } : plan
+        plan.id === state.activePlanId ? { ...plan, vacations: plannedVacations, placeholders } : plan
       ),
-    [state, plannedVacations]
+    [state, plannedVacations, placeholders]
   );
   const activePlan = plans.find((p) => p.id === state.activePlanId) ?? plans[0]!;
 
@@ -82,14 +87,15 @@ export const useVacationPlans = ({
       setStoredState({
         activePlanId: targetId,
         plans: state.plans.map((p) => {
-          if (p.id === state.activePlanId) return { ...p, vacations: plannedVacations };
-          if (p.id === targetId) return { ...p, vacations: [] };
+          if (p.id === state.activePlanId) return { ...p, vacations: plannedVacations, placeholders };
+          if (p.id === targetId) return { ...p, vacations: [], placeholders: [] };
           return p;
         }),
       });
       replacePlannedVacations(target.vacations);
+      replacePlaceholders(target.placeholders ?? []);
     },
-    [state, plannedVacations, setStoredState, replacePlannedVacations]
+    [state, plannedVacations, placeholders, setStoredState, replacePlannedVacations, replacePlaceholders]
   );
 
   /** Add a plan (a copy of the current one, or empty) and switch to it */
@@ -100,20 +106,22 @@ export const useVacationPlans = ({
         id: crypto.randomUUID(),
         name: cleanPlanName(name) || `Plan ${state.plans.length + 1}`,
         vacations: [],
+        placeholders: [],
       };
       setStoredState({
         activePlanId: newPlan.id,
         plans: [
           ...state.plans.map((p) =>
-            p.id === state.activePlanId ? { ...p, vacations: plannedVacations } : p
+            p.id === state.activePlanId ? { ...p, vacations: plannedVacations, placeholders } : p
           ),
           newPlan,
         ],
       });
       // A copy keeps the vacation ids, so exported calendar events stay the same events
       replacePlannedVacations(copyCurrent ? plannedVacations.map((v) => ({ ...v })) : []);
+      replacePlaceholders(copyCurrent ? placeholders.map((p) => ({ ...p })) : []);
     },
-    [state, plannedVacations, setStoredState, replacePlannedVacations]
+    [state, plannedVacations, placeholders, setStoredState, replacePlannedVacations, replacePlaceholders]
   );
 
   const renamePlan = useCallback(
@@ -140,11 +148,12 @@ export const useVacationPlans = ({
       const next = remaining[0]!;
       setStoredState({
         activePlanId: next.id,
-        plans: remaining.map((p) => (p.id === next.id ? { ...p, vacations: [] } : p)),
+        plans: remaining.map((p) => (p.id === next.id ? { ...p, vacations: [], placeholders: [] } : p)),
       });
       replacePlannedVacations(next.vacations);
+      replacePlaceholders(next.placeholders ?? []);
     },
-    [state, setStoredState, replacePlannedVacations]
+    [state, setStoredState, replacePlannedVacations, replacePlaceholders]
   );
 
   // Balance forecast for every plan, for the chart's comparison view
@@ -163,7 +172,9 @@ export const useVacationPlans = ({
               forecastPeriod.startDate,
               forecastPeriod.endDate,
               plan.vacations,
-              holidays
+              holidays,
+              undefined,
+              plan.placeholders ?? []
             ),
     }));
   }, [plans, activePlan.id, userProfile, forecastPeriod, holidays, weeklyBalances]);
