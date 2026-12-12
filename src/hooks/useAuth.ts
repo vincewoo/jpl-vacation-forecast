@@ -63,6 +63,13 @@ const subscribe = (notify: () => void) => {
   };
 };
 
+// Firebase errors carry a `code` (e.g. "auth/popup-blocked") and a message
+const errorCode = (err: unknown): string | undefined =>
+  err && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code : undefined;
+
+const errorMessage = (err: unknown, fallback: string): string =>
+  err instanceof Error && err.message ? err.message : fallback;
+
 let authListenerStarted = false;
 // While the Google popup is open, the listener's first "signed out" callback
 // must not end the loading state (the welcome screen would flash back)
@@ -148,12 +155,12 @@ const signInWithGoogle = async (): Promise<void> => {
     void startAuthListener();
     await signIn;
     setCloudSessionFlag(true);
-  } catch (err: any) {
+  } catch (err) {
     logError('Sign in error', err);
     const message =
-      err?.code === 'auth/popup-blocked'
+      errorCode(err) === 'auth/popup-blocked'
         ? 'Your browser blocked the sign-in window. Please click "Sign in with Google" again.'
-        : err?.message || 'Failed to sign in';
+        : errorMessage(err, 'Failed to sign in');
     setState({ error: message });
   } finally {
     signInInProgress = false;
@@ -172,9 +179,9 @@ const signOut = async (): Promise<void> => {
     // Back to localStorage only
     storageService.setMode('localStorage');
     setState({ user: null });
-  } catch (err: any) {
+  } catch (err) {
     logError('Sign out error', err);
-    setState({ error: err?.message || 'Failed to sign out' });
+    setState({ error: errorMessage(err, 'Failed to sign out') });
   } finally {
     setState({ loading: false });
   }

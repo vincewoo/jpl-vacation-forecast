@@ -13,14 +13,14 @@ export interface StorageListener<T> {
 export class StorageService {
   private mode: StorageMode = 'localStorage';
   private userId: string | null = null;
-  private listeners: Map<string, Set<StorageListener<any>>> = new Map();
+  private listeners: Map<string, Set<StorageListener<unknown>>> = new Map();
   private unsubscribers: Map<string, () => void> = new Map();
-  private validators: Map<string, (data: any) => boolean> = new Map();
+  private validators: Map<string, (data: unknown) => boolean> = new Map();
 
   /**
    * Register a validator for a specific key to ensure data integrity
    */
-  registerValidator(key: string, validator: (data: any) => boolean) {
+  registerValidator(key: string, validator: (data: unknown) => boolean) {
     this.validators.set(key, validator);
   }
 
@@ -151,11 +151,15 @@ export class StorageService {
    * In cloud sync mode, this listens to Firebase real-time updates
    */
   subscribe<T>(key: string, listener: StorageListener<T>): () => void {
+    // The registry holds listeners for every key, so it stores them type-erased;
+    // values reaching them have passed the key's registered validator
+    const storedListener = listener as StorageListener<unknown>;
+
     // Add listener to local registry
     if (!this.listeners.has(key)) {
       this.listeners.set(key, new Set());
     }
-    this.listeners.get(key)!.add(listener);
+    this.listeners.get(key)!.add(storedListener);
 
     // If in cloud sync mode, set up Firebase listener
     if (this.mode === 'cloud-sync' && this.userId && !this.unsubscribers.has(key)) {
@@ -166,7 +170,7 @@ export class StorageService {
     return () => {
       const keyListeners = this.listeners.get(key);
       if (keyListeners) {
-        keyListeners.delete(listener);
+        keyListeners.delete(storedListener);
         if (keyListeners.size === 0) {
           this.listeners.delete(key);
           // Clean up Firebase listener if no more local listeners

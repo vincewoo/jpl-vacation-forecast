@@ -33,7 +33,7 @@ export const getWeekEnd = (date: Date): Date => {
  */
 export const getWeeksInRange = (startDate: Date, endDate: Date): Date[] => {
   const weeks: Date[] = [];
-  let currentWeekStart = getWeekStart(new Date(startDate));
+  const currentWeekStart = getWeekStart(new Date(startDate));
   const rangeEnd = getWeekStart(new Date(endDate));
 
   while (currentWeekStart <= rangeEnd) {

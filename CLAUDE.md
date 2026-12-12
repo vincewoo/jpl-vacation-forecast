@@ -574,7 +574,10 @@ const isBracketed = (
 ### Technical Debt
 - Tests: utility unit tests in `src/utils/__tests__` (Node) and component tests in `src/components/__tests__` (React Testing Library in jsdom, opted into per file with `// @vitest-environment jsdom`). `src/test/setup.ts` adds jest-dom matchers, cleanup, and jsdom stand-ins (`matchMedia`, `ResizeObserver`, `scrollIntoView`). App-level tests use `src/test/appHelpers.tsx`: `seedStorage`, `renderApp` (fakes only `Date`, fixed to Dec 12 2026, so timers stay real), `getDayTile` / `getDayHoverTarget` for calendar days
 - `@testing-library/jest-dom` is pinned to v6 because v8 requires Vitest 5
-- ESLint has no `eslint.config.js`, so `npm run lint` doesn't run
+- **Changing dependencies**: npm 10's `npm install` crashes (`Cannot read properties of null (reading 'edgesOut')`) while resolving vitest's optional peer dependencies, even with no lockfile. Use `npx npm@11 install …` to add/update packages; `npm ci` (used by deploy.yml) works with either version
+- `overrides` forces `glob@^15` under `workbox-build` (its `glob@11` pulls in a vulnerable minimatch; workbox only calls `globSync` at build time to list precache files). Drop the override once workbox-build ships a newer glob
+- `npm audit` still lists `@grpc/grpc-js` via `firebase@12`; it's only used by Firestore's Node build, not the browser bundle. Firebase 13 fixes it, but that's a major upgrade that needs a real sign-in/sync test
+- Lint: `npm run lint` (flat config in `eslint.config.js`: typescript-eslint recommended, react-hooks, react-refresh; react-refresh is off for test files). No `any` — take `unknown` and narrow (see the guards in `validation.ts`)
 - Holiday data is static and currently defined through 2028 (could use a holiday API); the recommender's year selector only offers years with data
 - Cloud sync uses last-writer-wins per key via `updatedAt` timestamps — no field-level merging of concurrent edits from two devices
 - No offline indicator (the service worker makes it work offline, but there's no indication)
