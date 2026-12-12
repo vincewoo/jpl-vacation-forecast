@@ -490,6 +490,16 @@ const isBracketed = (
 - Allows user to compare trade-offs (e.g., 5 days vs. 7 days starting same week)
 - Sorting by composite score naturally bubbles best options to top
 
+## Calendar Export
+
+**Decision**: "Export" in the Planned vacations header downloads upcoming vacations as `jpl-vacations.ics` ([src/utils/icsExport.ts](src/utils/icsExport.ts)).
+
+- All-day events: `DTSTART;VALUE=DATE` is the first day, `DTEND` the day *after* the last (exclusive, per RFC 5545); dates come from local components
+- `UID` is `<vacation id>@jpl-vacation-forecast`, so re-importing updates the same events instead of duplicating them
+- Summary is the description (or "Vacation"); the description carries net hours and the Personal Day note; marked busy / out of office (`TRANSP:OPAQUE`, `X-MICROSOFT-CDO-BUSYSTATUS:OOF`)
+- `DTSTAMP` is the only UTC value in the app — it's a timestamp, which RFC 5545 requires in UTC
+- Text is escaped and lines folded at 75 octets; CRLF line endings
+
 ## Validation and Error Handling
 
 ### Negative Balance Prevention
@@ -541,7 +551,7 @@ const isBracketed = (
 
 ### Potential Enhancements
 1. **Holiday Customization**: UI for adding/editing holidays
-2. **Export Functionality**: Export vacation plans to iCal, Google Calendar, or Excel
+2. **Export Functionality**: Export to Excel/CSV (iCalendar export is done, see below)
 3. **Multiple Scenarios**: Compare different vacation planning scenarios
 4. **Accrual Caps**: Enforce maximum balance limits per JPL policy
 5. **Carry-over Rules**: Model year-end carry-over limits

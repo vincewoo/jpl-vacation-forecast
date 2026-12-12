@@ -95,6 +95,14 @@ export const CloudIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" /></Svg>
 );
 
+export const DownloadIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M12 3v12" />
+    <path d="m7 10 5 5 5-5" />
+    <path d="M5 21h14" />
+  </Svg>
+);
+
 export const CheckIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}><path d="M20 6L9 17l-5-5" /></Svg>
 );
