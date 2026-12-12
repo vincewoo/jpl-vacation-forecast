@@ -7,6 +7,7 @@ import {
   MAX_VACATION_BALANCE,
 } from '../../utils/balanceCalculator';
 import { calculateVacationHoursForRange } from '../../utils/workScheduleUtils';
+import { findCapLosses, getCapLookaheadWindow, hoursToWorkdays, workdaysBetween } from '../../utils/capPlanner';
 import './BalanceSummary.css';
 
 interface BalanceSummaryProps {
@@ -14,10 +15,12 @@ interface BalanceSummaryProps {
   weeklyBalances: WeeklyBalance[];
   plannedVacations: PlannedVacation[];
   holidays: Holiday[];
+  onUpdateBalance?: () => void;
+  onShowInCalendar?: (date: Date, highlightWeek: boolean) => void;
 }
 
-// How far ahead to look for the lowest balance and the 320h cap
-const LOOKAHEAD_MONTHS = 24;
+// A balance entered longer ago than this gets a nudge to update it
+const STALE_BALANCE_DAYS = 30;
 
 const formatHours = (hours: number): string => `${hours.toFixed(1)}h`;
 
@@ -36,6 +39,8 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
   weeklyBalances,
   plannedVacations,
   holidays,
+  onUpdateBalance,
+  onShowInCalendar,
 }) => {
   const summary = useMemo(() => {
     const today = new Date();
@@ -71,27 +76,29 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
       };
     });
 
-    // Lowest point and first time at the cap within the lookahead window
-    const horizon = formatDate(
-      new Date(today.getFullYear(), today.getMonth() + LOOKAHEAD_MONTHS, today.getDate())
-    );
+    // Lowest point and hours lost to the cap within the lookahead window
+    const lookahead = getCapLookaheadWindow(today);
     let lowest = { balance: balanceToday, weekEnd: null as string | null };
-    let capWeekEnd: string | null = null;
     for (const week of weeklyBalances) {
       if (week.weekEndDate < todayStr) continue;
-      if (week.weekStartDate > horizon) break;
+      if (week.weekStartDate > lookahead.to) break;
       if (week.endingBalance < lowest.balance) {
         lowest = { balance: week.endingBalance, weekEnd: week.weekEndDate };
       }
-      if (capWeekEnd === null && week.endingBalance >= MAX_VACATION_BALANCE) {
-        capWeekEnd = week.weekEndDate;
-      }
     }
+    const capLosses = findCapLosses(weeklyBalances, lookahead);
 
-    return { today, balanceToday, yearEnds, lowest, capWeekEnd };
+    const daysSinceBalance = Math.round((today.getTime() - balanceAsOf.getTime()) / 86_400_000);
+
+    return { today, balanceToday, yearEnds, lowest, capLosses, daysSinceBalance };
   }, [userProfile, weeklyBalances, plannedVacations, holidays]);
 
-  const { today, balanceToday, yearEnds, lowest, capWeekEnd } = summary;
+  const { today, balanceToday, yearEnds, lowest, capLosses, daysSinceBalance } = summary;
+  const balanceAsOf = parseDate(userProfile.balanceAsOfDate);
+  const isStale = daysSinceBalance > STALE_BALANCE_DAYS;
+  const totalLost = capLosses.reduce((sum, loss) => sum + loss.hoursLost, 0);
+  const atCapNow = balanceToday >= MAX_VACATION_BALANCE;
+  const todayStr = formatDate(today);
 
   return (
     <section className="balance-summary" aria-label="Vacation balance summary">
@@ -99,7 +106,17 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
         <div className="summary-tile primary">
           <div className="summary-label">Balance today</div>
           <div className={`summary-value ${balanceTone(balanceToday)}`}>{formatHours(balanceToday)}</div>
-          <div className="summary-detail">as of {formatLongDate(today)}</div>
+          <div className={`summary-detail ${isStale ? 'stale' : ''}`}>
+            {daysSinceBalance <= 0
+              ? `entered for ${formatLongDate(balanceAsOf)}`
+              : `from ${formatHours(userProfile.currentBalance)} on ${formatLongDate(balanceAsOf)}`}
+            {isStale && ' — time to update?'}
+          </div>
+          {onUpdateBalance && (
+            <button type="button" className="summary-action" onClick={onUpdateBalance}>
+              Update balance
+            </button>
+          )}
         </div>
 
         {yearEnds.map(({ year, balance, plannedHours }) => (
@@ -125,14 +142,63 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
         </div>
       </div>
 
-      {capWeekEnd && (
-        <div className="summary-notice" role="status">
-          <strong>Heads up:</strong>{' '}
-          {balanceToday >= MAX_VACATION_BALANCE
-            ? `You're at the ${MAX_VACATION_BALANCE}h cap — you aren't earning any more vacation until you use some.`
-            : `You'll reach the ${MAX_VACATION_BALANCE}h cap the week ending ${formatLongDate(
-                parseDate(capWeekEnd)
-              )}. Hours above the cap aren't earned, so plan time off before then.`}
+      {capLosses.length > 0 && (
+        <div className="cap-planner" role="region" aria-labelledby="cap-planner-title">
+          <div className="cap-planner-head">
+            <h3 id="cap-planner-title">Use it or lose it</h3>
+            <p>
+              {atCapNow
+                ? `You're at the ${MAX_VACATION_BALANCE}h cap, so new vacation isn't being earned. `
+                : ''}
+              At this rate you'll lose <strong>{formatHours(totalLost)}</strong> to the {MAX_VACATION_BALANCE}h cap
+              over the next 2 years.
+            </p>
+          </div>
+          <ul className="cap-planner-list">
+            {capLosses.map((loss, index) => {
+              const lossWeekEnd = parseDate(loss.firstLossWeekEnd);
+              const lossStartsNow = loss.firstLossWeekStart <= todayStr;
+              const scheduleType = userProfile.workSchedule.type;
+              const days = hoursToWorkdays(loss.hoursLost, scheduleType);
+              // Too late to take it all before the deadline: say what each week at the cap costs
+              const tooLate = days > workdaysBetween(today, parseDate(loss.firstLossWeekEnd), scheduleType);
+              const perWeek = loss.hoursLost / loss.lossWeeks;
+              // The calendar shows each week's balance on its Saturday
+              const saturday = new Date(
+                lossWeekEnd.getFullYear(),
+                lossWeekEnd.getMonth(),
+                lossWeekEnd.getDate() - 1
+              );
+              return (
+                <li key={loss.year} className="cap-planner-item">
+                  <span className="cap-planner-year">{loss.year}</span>
+                  <div className="cap-planner-text">
+                    <div>
+                      <strong>{formatHours(loss.hoursLost)} lost</strong>{' '}
+                      {lossStartsNow ? 'starting this week' : `starting the week ending ${formatLongDate(lossWeekEnd)}`}
+                    </div>
+                    <div className="cap-planner-advice">
+                      {tooLate
+                        ? `Book time off soon — each week at the cap loses about ${formatHours(perWeek)}.`
+                        : `Use ${index > 0 ? 'another ' : ''}${formatHours(loss.hoursLost)} (about ${days} workday${days > 1 ? 's' : ''}) by then to keep all of it.`}
+                    </div>
+                  </div>
+                  {onShowInCalendar && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onShowInCalendar(saturday, true)}
+                    >
+                      Show in calendar
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="cap-planner-footnote">
+            Hours above the cap aren't earned. Top Picks marks trips that save hours.
+          </p>
         </div>
       )}
     </section>

@@ -85,6 +85,7 @@ export interface WeeklyBalance {
   accrued: number;
   used: number;
   endingBalance: number;
+  forfeited: number; // Hours lost to the 320h cap this week (0 when under the cap)
   plannedVacations: PlannedVacation[];
   holidays: Holiday[];
   rdoDays: string[]; // ISO date strings for 9/80 schedules
@@ -137,4 +138,5 @@ export interface VacationPreview {
   lowestBalance: number; // Lowest weekly ending balance across the forecast
   lowestBalanceWeekEnd: string | null; // Week (Sunday) of the lowest balance; null if it's the starting balance
   balanceAfter: number; // Ending balance of the week the vacation ends in
+  capHoursSaved: number; // Hours the vacation keeps from being lost to the cap in the next 2 years
 }

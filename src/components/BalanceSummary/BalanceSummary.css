@@ -63,13 +63,127 @@
   color: var(--text-secondary);
 }
 
-.summary-notice {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
+.summary-detail.stale {
+  color: var(--warning-text);
+}
+
+.summary-action {
+  margin-top: var(--space-2);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.summary-action:hover {
+  text-decoration: underline;
+}
+
+.summary-action:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Use it or lose it: hours the forecast loses to the 320h cap */
+.cap-planner {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
   background: var(--warning-soft);
   border: 1px solid var(--warning-border);
+  color: var(--text-primary);
+}
+
+.cap-planner-head h3 {
+  font-size: 0.9375rem;
+  font-weight: 650;
   color: var(--warning-text);
+  margin: 0 0 0.25rem;
+}
+
+.cap-planner-head p {
   font-size: 0.875rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.cap-planner-head strong {
+  color: var(--text-heading);
+}
+
+.cap-planner-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cap-planner-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  font-size: 0.875rem;
+}
+
+.cap-planner-year {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-heading);
+  min-width: 2.75rem;
+}
+
+.cap-planner-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.cap-planner-text strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.cap-planner-advice {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.cap-planner-item .btn {
+  flex-shrink: 0;
+}
+
+.cap-planner-footnote {
+  margin: var(--space-3) 0 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 560px) {
+  .cap-planner {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .cap-planner-item {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .cap-planner-text {
+    flex-basis: calc(100% - 2.75rem - var(--space-3));
+  }
+
+  .cap-planner-item .btn {
+    margin-left: calc(2.75rem + var(--space-3) - 0.75rem);
+  }
 }
 
 @media (max-width: 900px) {

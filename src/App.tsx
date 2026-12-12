@@ -15,6 +15,8 @@ import { useVacationPlans } from './hooks/useVacationPlans';
 const BalanceChart = lazy(() => import('./components/BalanceChart/BalanceChart'));
 import ConfirmDialog from './components/ConfirmDialog/ConfirmDialog';
 import HeaderMenu from './components/HeaderMenu/HeaderMenu';
+import UpdateBalanceDialog from './components/UpdateBalanceDialog/UpdateBalanceDialog';
+import { UserProfile } from './types';
 import { AppMark, MoonIcon, SunIcon } from './components/Icons/Icons';
 import holidayData from './data/holidays.json';
 import './App.css';
@@ -91,6 +93,14 @@ const App: React.FC = () => {
   const confirmReset = () => {
     setShowResetConfirm(false);
     setUserProfile(null);
+  };
+
+  // Update balance: a fresh number from a paystub, without redoing setup
+  const [showUpdateBalance, setShowUpdateBalance] = useState(false);
+  const closeUpdateBalance = useCallback(() => setShowUpdateBalance(false), []);
+  const saveBalance = (profile: UserProfile) => {
+    setShowUpdateBalance(false);
+    setUserProfile(profile);
   };
 
   // Close the CloudSync panel when user signs in (only on initial load)
@@ -189,6 +199,15 @@ const App: React.FC = () => {
             onCancel={closeResetConfirm}
           />
 
+          <UpdateBalanceDialog
+            isOpen={showUpdateBalance}
+            userProfile={userProfile}
+            plannedVacations={plannedVacations}
+            holidays={holidays}
+            onSave={saveBalance}
+            onCancel={closeUpdateBalance}
+          />
+
           <PlanSwitcher
             plans={plans}
             activePlanId={activePlan.id}
@@ -206,6 +225,8 @@ const App: React.FC = () => {
             weeklyBalances={weeklyBalances}
             plannedVacations={plannedVacations}
             holidays={holidays}
+            onUpdateBalance={() => setShowUpdateBalance(true)}
+            onShowInCalendar={showInCalendar}
           />
 
           <Suspense fallback={<div className="balance-chart-placeholder card" aria-hidden="true" />}>
@@ -290,7 +311,10 @@ const App: React.FC = () => {
               {isDarkMode ? <SunIcon /> : <MoonIcon />}
             </button>
             {userProfile && (
-              <HeaderMenu onResetProfile={() => setShowResetConfirm(true)} />
+              <HeaderMenu
+                onUpdateBalance={() => setShowUpdateBalance(true)}
+                onResetProfile={() => setShowResetConfirm(true)}
+              />
             )}
           </div>
         </div>

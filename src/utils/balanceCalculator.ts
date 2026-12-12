@@ -157,6 +157,8 @@ export const calculateWeeklyBalances = (
     const startingBalance = runningBalance;
     const uncappedEndingBalance = startingBalance + accrued - used;
     const endingBalance = Math.min(uncappedEndingBalance, MAX_VACATION_BALANCE);
+    // Hours that would have been earned this week but don't fit under the cap
+    const forfeited = Math.max(0, uncappedEndingBalance - MAX_VACATION_BALANCE);
 
     balances.push({
       weekStartDate: formatDate(weekStart),
@@ -165,6 +167,7 @@ export const calculateWeeklyBalances = (
       accrued,
       used,
       endingBalance,
+      forfeited,
       plannedVacations: weekVacations.map(v => v.original),
       holidays: weekHolidays,
       rdoDays: rdoDays.map(formatDate),

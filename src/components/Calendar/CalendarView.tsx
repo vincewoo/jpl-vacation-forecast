@@ -795,7 +795,11 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                             : ''
                         }`
                       : selectionPreview.projection
-                      ? `Balance after: ${selectionPreview.projection.balanceAfter.toFixed(1)}h · click the last day to add`
+                      ? `Balance after: ${selectionPreview.projection.balanceAfter.toFixed(1)}h${
+                          selectionPreview.projection.capHoursSaved >= 0.5
+                            ? ` · saves ${Math.round(selectionPreview.projection.capHoursSaved)}h from the cap`
+                            : ''
+                        } · click the last day to add`
                       : null}
                   </div>
                 </>

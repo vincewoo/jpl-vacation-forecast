@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MoreIcon, RotateIcon } from '../Icons/Icons';
+import { MoreIcon, PencilIcon, RotateIcon } from '../Icons/Icons';
 import './HeaderMenu.css';
 
 interface HeaderMenuProps {
+  onUpdateBalance: () => void;
   onResetProfile: () => void;
 }
 
 /** Overflow menu in the header for rarely used and destructive actions. */
-const HeaderMenu: React.FC<HeaderMenuProps> = ({ onResetProfile }) => {
+const HeaderMenu: React.FC<HeaderMenuProps> = ({ onUpdateBalance, onResetProfile }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
@@ -45,6 +46,20 @@ const HeaderMenu: React.FC<HeaderMenuProps> = ({ onResetProfile }) => {
         <div className="header-menu-popover" role="menu">
           <button
             ref={firstItemRef}
+            role="menuitem"
+            className="header-menu-item"
+            onClick={() => {
+              setIsOpen(false);
+              onUpdateBalance();
+            }}
+          >
+            <PencilIcon />
+            <span>
+              Update balance…
+              <small>Enter the hours from your latest paystub</small>
+            </span>
+          </button>
+          <button
             role="menuitem"
             className="header-menu-item danger"
             onClick={() => {

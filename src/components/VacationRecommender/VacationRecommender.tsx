@@ -11,7 +11,11 @@ interface VacationRecommenderProps {
   holidays: Holiday[];
   plannedVacations: PlannedVacation[];
   onSelectRecommendation: (recommendation: VacationRecommendation) => void;
-  canAffordVacation: (vacation: Omit<PlannedVacation, 'id'>) => { canAfford: boolean; projectedBalance: number };
+  canAffordVacation: (vacation: Omit<PlannedVacation, 'id'>) => {
+    canAfford: boolean;
+    projectedBalance: number;
+    capHoursSaved?: number;
+  };
 }
 
 // Score components, as points out of 100 (see calculateScore in vacationRecommender.ts)
@@ -84,14 +88,28 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
     return filteredRecs.slice(0, 10);
   }, [recommendationPool, tripLengthFilter]);
 
-  // Whether each shown pick fits in the balance (checked against the whole forecast)
+  // Whether each shown pick fits in the balance (checked against the whole
+  // forecast), and how many hours it keeps from being lost to the 320h cap
   const affordability = useMemo(() => {
-    const map = new Map<string, boolean>();
+    const map = new Map<string, { canAfford: boolean; capHoursSaved: number }>();
     recommendations.forEach((rec) => {
-      map.set(rec.id, canAffordVacation({ startDate: rec.startDate, endDate: rec.endDate }).canAfford);
+      const result = canAffordVacation({ startDate: rec.startDate, endDate: rec.endDate });
+      map.set(rec.id, { canAfford: result.canAfford, capHoursSaved: result.capHoursSaved ?? 0 });
     });
     return map;
   }, [recommendations, canAffordVacation]);
+
+  // When every pick only uses hours the cap would take anyway (you're at the
+  // cap for good), one note says so instead of the same tag on every row
+  const allPicksSaveFullCost = useMemo(
+    () =>
+      recommendations.length > 0 &&
+      recommendations.every((rec) => {
+        const saved = affordability.get(rec.id)?.capHoursSaved ?? 0;
+        return rec.vacationHours > 0 && saved >= rec.vacationHours - 0.5;
+      }),
+    [recommendations, affordability]
+  );
 
   const availableYears = useMemo(() => {
     const now = new Date();
@@ -219,81 +237,96 @@ const VacationRecommender: React.FC<VacationRecommenderProps> = ({
           <p className="hint">Try a different year or trip length.</p>
         </div>
       ) : (
-        <ol className="recommendations-list">
-          {recommendations.map((rec, index) => {
-            const scoreInfo = getScoreLabel(rec.score);
-            const parts = scoreParts(rec);
-            const canAfford = affordability.get(rec.id) ?? true;
-            const value = rec.efficiency === 999 ? '∞' : `${rec.efficiency.toFixed(1)}×`;
+        <>
+          {allPicksSaveFullCost && (
+            <p className="recommender-cap-note">
+              You're headed for the 320h cap, so each pick uses hours you'd otherwise lose.
+            </p>
+          )}
+          <ol className="recommendations-list">
+            {recommendations.map((rec, index) => {
+              const scoreInfo = getScoreLabel(rec.score);
+              const parts = scoreParts(rec);
+              const { canAfford, capHoursSaved } = affordability.get(rec.id) ?? { canAfford: true, capHoursSaved: 0 };
+              const value = rec.efficiency === 999 ? '∞' : `${rec.efficiency.toFixed(1)}×`;
 
-            return (
-              <li key={rec.id} className="pick-row">
-                <span className="pick-rank">{index + 1}</span>
+              return (
+                <li key={rec.id} className="pick-row">
+                  <span className="pick-rank">{index + 1}</span>
 
-                <div className="pick-main">
-                  <div className="pick-dates">{formatDateRange(rec.startDate, rec.endDate)}</div>
-                  <div className="pick-stats">
-                    <strong>{rec.totalDays} days off</strong> for {rec.vacationHours}h
-                    <span className="pick-value">{value} value</span>
+                  <div className="pick-main">
+                    <div className="pick-dates">{formatDateRange(rec.startDate, rec.endDate)}</div>
+                    <div className="pick-stats">
+                      <strong>{rec.totalDays} days off</strong> for {rec.vacationHours}h
+                      <span className="pick-value">{value} value</span>
+                    </div>
+                    <div className="pick-tags">
+                      {capHoursSaved >= 0.5 && !allPicksSaveFullCost && (
+                        <span
+                          className="pick-tag cap-saver"
+                          title="Hours you'd otherwise lose to the 320h cap in the next 2 years"
+                        >
+                          Saves {Math.round(capHoursSaved)}h from the cap
+                        </span>
+                      )}
+                      {rec.isBracketed && (
+                        <span className="pick-tag bracketed" title="Starts and ends on a free day, with workdays on either side">
+                          Bracketed
+                        </span>
+                      )}
+                      {rec.freeDays.holidays > 0 && (
+                        <span className="pick-tag holiday">
+                          {rec.freeDays.holidays} holiday{rec.freeDays.holidays > 1 ? 's' : ''}
+                        </span>
+                      )}
+                      {rec.freeDays.rdos > 0 && (
+                        <span className="pick-tag rdo">
+                          {rec.freeDays.rdos} RDO{rec.freeDays.rdos > 1 ? 's' : ''}
+                        </span>
+                      )}
+                      {rec.freeDays.weekends > 0 && (
+                        <span className="pick-tag">
+                          {rec.freeDays.weekends} weekend day{rec.freeDays.weekends > 1 ? 's' : ''}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="pick-tags">
-                    {rec.isBracketed && (
-                      <span className="pick-tag bracketed" title="Starts and ends on a free day, with workdays on either side">
-                        Bracketed
-                      </span>
-                    )}
-                    {rec.freeDays.holidays > 0 && (
-                      <span className="pick-tag holiday">
-                        {rec.freeDays.holidays} holiday{rec.freeDays.holidays > 1 ? 's' : ''}
-                      </span>
-                    )}
-                    {rec.freeDays.rdos > 0 && (
-                      <span className="pick-tag rdo">
-                        {rec.freeDays.rdos} RDO{rec.freeDays.rdos > 1 ? 's' : ''}
-                      </span>
-                    )}
-                    {rec.freeDays.weekends > 0 && (
-                      <span className="pick-tag">
-                        {rec.freeDays.weekends} weekend day{rec.freeDays.weekends > 1 ? 's' : ''}
-                      </span>
-                    )}
-                  </div>
-                </div>
 
-                <div
-                  className="pick-score"
-                  title={`Score ${rec.score.toFixed(1)} / 100\nEfficiency ${parts.efficiency.toFixed(1)} / 50\nBracketing ${parts.bracketing} / 25\nLength ${parts.length.toFixed(1)} / 25`}
-                >
-                  <div className="pick-score-head">
-                    <span className={`score-badge ${scoreInfo.className}`}>{scoreInfo.text}</span>
-                    <span className="pick-score-value">{rec.score.toFixed(0)}</span>
+                  <div
+                    className="pick-score"
+                    title={`Score ${rec.score.toFixed(1)} / 100\nEfficiency ${parts.efficiency.toFixed(1)} / 50\nBracketing ${parts.bracketing} / 25\nLength ${parts.length.toFixed(1)} / 25`}
+                  >
+                    <div className="pick-score-head">
+                      <span className={`score-badge ${scoreInfo.className}`}>{scoreInfo.text}</span>
+                      <span className="pick-score-value">{rec.score.toFixed(0)}</span>
+                    </div>
+                    <div className="score-bar" aria-label={`Score ${rec.score.toFixed(1)} out of 100`}>
+                      <span className="score-seg efficiency" style={{ width: `${parts.efficiency}%` }} />
+                      <span className="score-seg bracketing" style={{ width: `${parts.bracketing}%` }} />
+                      <span className="score-seg length" style={{ width: `${parts.length}%` }} />
+                    </div>
                   </div>
-                  <div className="score-bar" aria-label={`Score ${rec.score.toFixed(1)} out of 100`}>
-                    <span className="score-seg efficiency" style={{ width: `${parts.efficiency}%` }} />
-                    <span className="score-seg bracketing" style={{ width: `${parts.bracketing}%` }} />
-                    <span className="score-seg length" style={{ width: `${parts.length}%` }} />
-                  </div>
-                </div>
 
-                <button
-                  className="btn btn-secondary btn-sm pick-add"
-                  onClick={() => onSelectRecommendation(rec)}
-                  disabled={!canAfford}
-                  title={canAfford ? 'Add to calendar' : 'Not enough balance for this trip'}
-                >
-                  {canAfford ? (
-                    <>
-                      <PlusIcon />
-                      Add
-                    </>
-                  ) : (
-                    'Over balance'
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+                  <button
+                    className="btn btn-secondary btn-sm pick-add"
+                    onClick={() => onSelectRecommendation(rec)}
+                    disabled={!canAfford}
+                    title={canAfford ? 'Add to calendar' : 'Not enough balance for this trip'}
+                  >
+                    {canAfford ? (
+                      <>
+                        <PlusIcon />
+                        Add
+                      </>
+                    ) : (
+                      'Over balance'
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
 
       <footer className="recommender-footer">
