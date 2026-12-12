@@ -14,7 +14,7 @@ import { logError } from '../utils/logger';
 export function useLocalStorage<T>(
   key: string,
   initialValue: T,
-  validator?: (data: any) => boolean
+  validator?: (data: unknown) => boolean
 ): [T, (value: T | ((val: T) => T)) => void] {
   // State to store our value
   const [storedValue, setStoredValue] = useState<T>(() => {

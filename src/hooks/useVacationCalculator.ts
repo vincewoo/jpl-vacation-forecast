@@ -17,7 +17,7 @@ import {
 } from '../utils/validation';
 
 // Validator for user profile (handles null as valid initial state)
-const isValidUserProfileOrNull = (data: any): boolean => {
+const isValidUserProfileOrNull = (data: unknown): boolean => {
   return data === null || isValidUserProfile(data);
 };
 
