@@ -36,7 +36,19 @@ interface CalendarViewProps {
     projectedBalance: number;
   };
   previewVacation: (vacation: Omit<PlannedVacation, 'id'> & { id?: string }, excludeVacationId?: string) => VacationPreview;
+  /** Set by the balance chart: show this date's month first and flash its week. `key` changes on every request. */
+  jumpTo?: CalendarJump | null;
 }
+
+export interface CalendarJump {
+  date: Date;
+  /** Highlight the Sunday–Saturday row containing `date` */
+  highlightWeek: boolean;
+  key: number;
+}
+
+const prefersReducedMotion = () =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const VIEW_OPTIONS: { mode: ViewMode; label: string; title: string }[] = [
   { mode: '2-month', label: '2 mo', title: 'Show 2 months' },
@@ -115,6 +127,9 @@ interface MonthCalendarProps {
   selStartTs: number | null;
   selEndTs: number | null;
   isSelecting: boolean;
+  /** Week to flash after a jump from the chart (Sunday and Saturday timestamps) */
+  hlStartTs: number | null;
+  hlEndTs: number | null;
   onDayClick: (date: Date) => void;
   onDayHover: (date: Date) => void;
 }
@@ -125,6 +140,8 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
   selStartTs,
   selEndTs,
   isSelecting,
+  hlStartTs,
+  hlEndTs,
   onDayClick,
   onDayHover,
 }) => {
@@ -175,9 +192,18 @@ const MonthCalendar = React.memo<MonthCalendarProps>(({
         }
       }
 
+      if (hlStartTs !== null && hlEndTs !== null) {
+        const t = date.getTime();
+        if (t >= hlStartTs && t <= hlEndTs) {
+          classes.push('jump-week');
+          if (t === hlStartTs) classes.push('jump-week-start');
+          if (t === hlEndTs) classes.push('jump-week-end');
+        }
+      }
+
       return classes.join(' ');
     },
-    [dayDataMap, selStartTs, selEndTs]
+    [dayDataMap, selStartTs, selEndTs, hlStartTs, hlEndTs]
   );
 
   const renderTileContent = useCallback(
@@ -232,6 +258,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   onRestoreVacation,
   canAffordVacation,
   previewVacation,
+  jumpTo,
 }) => {
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('idle');
   const [startDate, setStartDate] = useState<Date | null>(null);
@@ -476,6 +503,36 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Jump requested from the balance chart: show that month first, scroll the
+  // calendar into view and briefly outline the week
+  const calendarCardRef = useRef<HTMLDivElement>(null);
+  const [highlightWeek, setHighlightWeek] = useState<{ start: number; end: number } | null>(null);
+  useEffect(() => {
+    if (!jumpTo) return;
+    const { date, highlightWeek: flash } = jumpTo;
+    setActiveStartDate(new Date(date.getFullYear(), date.getMonth(), 1));
+    calendarCardRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    if (!flash) {
+      setHighlightWeek(null);
+      return;
+    }
+    const sunday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - date.getDay());
+    const saturday = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + 6);
+    // Clear first so clicking the same week again restarts the animation
+    setHighlightWeek(null);
+    const show = requestAnimationFrame(() =>
+      setHighlightWeek({ start: sunday.getTime(), end: saturday.getTime() })
+    );
+    const hide = setTimeout(() => setHighlightWeek(null), 3000);
+    return () => {
+      cancelAnimationFrame(show);
+      clearTimeout(hide);
+    };
+  }, [jumpTo]);
+
   // Jump to today function
   const jumpToToday = () => {
     setActiveStartDate(new Date());
@@ -582,7 +639,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <div className="calendar-view">
-      <div className="calendar-card card">
+      <div className="calendar-card card" ref={calendarCardRef}>
         <div className="calendar-toolbar">
           <div className="calendar-toolbar-nav">
             <div className="nav-buttons">
@@ -647,6 +704,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                 onDayClick={onDayClick}
                 onDayHover={onDayHover}
                 {...monthSelectionProps(monthDate)}
+                hlStartTs={highlightWeek?.start ?? null}
+                hlEndTs={highlightWeek?.end ?? null}
               />
             </div>
           ))}
