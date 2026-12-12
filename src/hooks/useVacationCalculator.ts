@@ -102,6 +102,12 @@ export const useVacationCalculator = () => {
   };
 
   // Put back a deleted vacation with its original id (used by "Undo")
+  // Swap in a whole list (switching what-if plans)
+  const replacePlannedVacations = useCallback(
+    (vacations: PlannedVacation[]) => setPlannedVacations(vacations),
+    [setPlannedVacations]
+  );
+
   const restorePlannedVacation = (vacation: PlannedVacation) => {
     setPlannedVacations(prev =>
       prev.some(v => v.id === vacation.id) ? prev : [...prev, vacation]
@@ -176,6 +182,7 @@ export const useVacationCalculator = () => {
     updatePlannedVacation,
     deletePlannedVacation,
     restorePlannedVacation,
+    replacePlannedVacations,
     holidays,
     setHolidays,
     weeklyBalances,

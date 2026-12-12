@@ -103,6 +103,20 @@ export const DownloadIcon: React.FC<IconProps> = (p) => (
   </Svg>
 );
 
+export const LayersIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="m12 3 9 5-9 5-9-5 9-5z" />
+    <path d="m3 13 9 5 9-5" />
+  </Svg>
+);
+
+export const CopyIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="9" y="9" width="12" height="12" rx="2" />
+    <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+  </Svg>
+);
+
 export const CheckIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}><path d="M20 6L9 17l-5-5" /></Svg>
 );

@@ -61,6 +61,22 @@ export interface PlannedVacation {
   // Note: hours are calculated dynamically based on work schedule and holidays
 }
 
+/**
+ * A named set of planned vacations ("what-if" plan). The active plan's
+ * vacations live in the regular planned-vacations storage key, so its
+ * `vacations` here is left empty while it's active.
+ */
+export interface VacationPlan {
+  id: string;
+  name: string;
+  vacations: PlannedVacation[];
+}
+
+export interface VacationPlansState {
+  activePlanId: string;
+  plans: VacationPlan[];
+}
+
 // Weekly Balance Record
 export interface WeeklyBalance {
   weekStartDate: string; // ISO date string for serialization

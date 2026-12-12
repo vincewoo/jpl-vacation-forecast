@@ -9,6 +9,8 @@ import { SyncStatusIndicator } from './components/CloudSync/SyncStatusIndicator'
 import WelcomeScreen from './components/WelcomeScreen/WelcomeScreen';
 import LoadingScreen from './components/LoadingScreen/LoadingScreen';
 import BalanceSummary from './components/BalanceSummary/BalanceSummary';
+import PlanSwitcher from './components/PlanSwitcher/PlanSwitcher';
+import { useVacationPlans } from './hooks/useVacationPlans';
 // Recharts is large; load the chart separately so it doesn't delay first paint
 const BalanceChart = lazy(() => import('./components/BalanceChart/BalanceChart'));
 import ConfirmDialog from './components/ConfirmDialog/ConfirmDialog';
@@ -26,6 +28,7 @@ const App: React.FC = () => {
     updatePlannedVacation,
     deletePlannedVacation,
     restorePlannedVacation,
+    replacePlannedVacations,
     holidays,
     setHolidays,
     weeklyBalances,
@@ -33,6 +36,25 @@ const App: React.FC = () => {
     canAffordVacation,
     previewVacation,
   } = useVacationCalculator();
+
+  // What-if plans: the active plan's vacations are `plannedVacations`
+  const {
+    plans,
+    activePlan,
+    canCreatePlan,
+    switchPlan,
+    createPlan,
+    renamePlan,
+    deletePlan,
+    planForecasts,
+  } = useVacationPlans({
+    plannedVacations,
+    replacePlannedVacations,
+    userProfile,
+    holidays,
+    forecastPeriod,
+    weeklyBalances,
+  });
 
   const { defaultHolidays } = useHolidays(
     userProfile?.workSchedule ?? null,
@@ -167,6 +189,18 @@ const App: React.FC = () => {
             onCancel={closeResetConfirm}
           />
 
+          <PlanSwitcher
+            plans={plans}
+            activePlanId={activePlan.id}
+            canCreatePlan={canCreatePlan}
+            workSchedule={userProfile.workSchedule}
+            holidays={holidays}
+            onSwitch={switchPlan}
+            onCreate={createPlan}
+            onRename={renamePlan}
+            onDelete={deletePlan}
+          />
+
           <BalanceSummary
             userProfile={userProfile}
             weeklyBalances={weeklyBalances}
@@ -179,6 +213,7 @@ const App: React.FC = () => {
               userProfile={userProfile}
               weeklyBalances={weeklyBalances}
               onShowInCalendar={showInCalendar}
+              planForecasts={planForecasts}
             />
           </Suspense>
 
@@ -199,6 +234,7 @@ const App: React.FC = () => {
             canAffordVacation={canAffordVacation}
             previewVacation={previewVacation}
             jumpTo={calendarJump}
+            planId={activePlan.id}
           />
         </div>
       );

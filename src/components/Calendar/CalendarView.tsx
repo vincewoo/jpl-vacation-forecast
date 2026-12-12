@@ -38,6 +38,8 @@ interface CalendarViewProps {
   previewVacation: (vacation: Omit<PlannedVacation, 'id'> & { id?: string }, excludeVacationId?: string) => VacationPreview;
   /** Set by the balance chart: show this date's month first and flash its week. `key` changes on every request. */
   jumpTo?: CalendarJump | null;
+  /** Active what-if plan; switching plans drops the Undo toast and any selection in progress */
+  planId?: string;
 }
 
 export interface CalendarJump {
@@ -259,6 +261,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   canAffordVacation,
   previewVacation,
   jumpTo,
+  planId,
 }) => {
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('idle');
   const [startDate, setStartDate] = useState<Date | null>(null);
@@ -502,6 +505,15 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  // An Undo or a half-made selection belongs to the plan it started in
+  useEffect(() => {
+    setRecentlyDeleted(null);
+    setSelectionMode('idle');
+    setStartDate(null);
+    setHoverDate(null);
+    setError('');
+  }, [planId]);
 
   // Jump requested from the balance chart: show that month first, scroll the
   // calendar into view and briefly outline the week
