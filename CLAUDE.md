@@ -14,10 +14,11 @@ The application follows a hierarchical component structure:
 - **CalendarView**: Visual calendar interface for vacation planning
 - **VacationRecommender**: AI-powered vacation opportunity finder with composite scoring
 - **PlanSwitcher**: "what-if" plan picker above the summary (switch, duplicate, new empty, rename, delete; up to 3 plans)
-- **BalanceSummary**: Headline numbers above the calendar (balance today, end of this/next year, lowest point in the next 2 years) plus a 320h-cap warning
+- **BalanceSummary**: Headline numbers above the calendar (balance today, end of this/next year, lowest point in the next 2 years) plus the "Use it or lose it" cap planner
+- **UpdateBalanceDialog**: Enter a new balance and as-of date (from a paystub) without redoing setup; shows drift from the forecast
 - **BalanceChart**: Area chart of the projected end-of-week balance (1/2/5-year range, Chart/Table toggle), lazy-loaded so Recharts stays out of the main bundle
 - **ConfirmDialog**: Reusable confirmation dialog (used for Reset Profile)
-- **HeaderMenu**: Header overflow (⋮) menu holding rarely used/destructive actions (Reset profile)
+- **HeaderMenu**: Header overflow (⋮) menu holding rarely used/destructive actions (Update balance, Reset profile)
 - **Icons**: Inline SVG icon set (`src/components/Icons/Icons.tsx`); no emoji in the UI
 - **CloudSync**: Optional Google sign-in for cross-device data synchronization
 
@@ -188,6 +189,24 @@ export const parseDate = (dateStr: string): Date => {
 **Rationale**: Checking only the balance at the new vacation's end date would let it silently push a later planned vacation negative.
 
 **Implementation**: `previewVacation` (in `useVacationCalculator`) runs the weekly engine once with the candidate included and returns `{ canAfford, lowestBalance, lowestBalanceWeekEnd, balanceAfter }`; `canAffordVacation` is built on it, and the selection toast and edit modal use it for live previews. `calculateProjectedBalance` and `calculateMinimumProjectedBalance` also run on the same weekly engine as the calendar (`calculateWeeklyBalances`), so validation always agrees with the displayed balances — including the 320-hour cap, Personal Day rollover, and vacations in progress at the target date.
+
+### Update Balance
+**Decision**: "Update balance" (on the Balance today tile and in the ⋮ menu) replaces `currentBalance`, `balanceAsOfDate` and `personalDayUsedInStartYear` on the profile and keeps everything else ([src/components/UpdateBalanceDialog/UpdateBalanceDialog.tsx](src/components/UpdateBalanceDialog/UpdateBalanceDialog.tsx)).
+
+- The date defaults to the most recent Sunday (same convention as setup); future dates and balances over 320h are rejected
+- Drift: when the new date is on/after the old balance date, the dialog shows `calculateProjectedBalance` for that date and the difference. A shortfall of 8h+ suggests time off missing from the calendar
+- The Personal Day checkbox defaults to checked when the old profile flag covers the same year or a vacation in that year before the new date used it
+- The Balance today tile shows where its number came from ("from 200.0h on Oct 4") and asks "time to update?" once the balance is over 30 days old
+
+### Use It or Lose It (Cap Planner)
+**Decision**: Show hours lost to the 320h cap, per year, with a deadline to use them by ([src/utils/capPlanner.ts](src/utils/capPlanner.ts), rendered in BalanceSummary).
+
+- `calculateWeeklyBalances` records `forfeited` on each week: what the cap cut off (`uncapped - 320`, else 0)
+- Window: today through 24 months ahead (`getCapLookaheadWindow`). `findCapLosses` groups forfeited hours by the year of each week's **Saturday** (the date the calendar shows), so the Dec 31 Personal Day rollover week lands with the deadline's year
+- Why the deadline works: using N hours any time before a year's first losing week lowers every later balance by N until the cap would have absorbed it. So using `hoursLost` before `firstLossWeekEnd` keeps exactly that year's hours, and years are independent (later rows say "another Xh"). This is tested in `capPlanner.test.ts`
+- If the workdays needed don't fit before the deadline (`workdaysBetween`), the row says "book soon" and gives the hours lost per week at the cap instead
+- "Show in calendar" jumps to the first losing week (`onShowInCalendar(saturday, true)`)
+- `previewVacation` returns `capHoursSaved`: forfeited hours in the window for the current plan minus those with the candidate included. Top Picks tags picks with "Saves Nh from the cap", and the selection toast mentions it. When every shown pick saves its full cost (at the cap for good), Top Picks shows one note instead of tagging every row
 
 ### Balance Chart
 **Implementation** ([src/components/BalanceChart/BalanceChart.tsx](src/components/BalanceChart/BalanceChart.tsx)):
@@ -567,7 +586,7 @@ const isBracketed = (
 1. **Holiday Customization**: UI for adding/editing holidays
 2. **Export Functionality**: Export to Excel/CSV (iCalendar export is done, see below)
 3. **Multiple Scenarios**: Compare different vacation planning scenarios
-4. **Accrual Caps**: Enforce maximum balance limits per JPL policy
+4. **Accrual Caps**: ~~Enforce maximum balance limits~~ (the 320h cap is modeled, and the cap planner shows what it costs)
 5. **Carry-over Rules**: Model year-end carry-over limits
 6. **Team View**: Share vacation schedules with team members (would require backend)
 

@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { calculateWeeklyBalances, calculateAnnualSummary } from '../utils/balanceCalculator';
 import { parseDate } from '../utils/dateUtils';
+import { getCapLookaheadWindow, sumForfeitedHours } from '../utils/capPlanner';
 import { useLocalStorage } from './useLocalStorage';
 import {
   isValidUserProfile,
@@ -69,6 +70,13 @@ export const useVacationCalculator = () => {
     );
   }, [userProfile, forecastPeriod, plannedVacations, holidays]);
 
+  // Hours the current plan loses to the 320h cap over the planner's lookahead
+  // window; previews compare against this to say how much a trip keeps
+  const baselineForfeited = useMemo(
+    () => sumForfeitedHours(weeklyBalances, getCapLookaheadWindow()),
+    [weeklyBalances]
+  );
+
   // Calculate annual summaries
   const annualSummaries = useMemo<AnnualSummary[]>(() => {
     if (weeklyBalances.length === 0) return [];
@@ -127,7 +135,7 @@ export const useVacationCalculator = () => {
     excludeVacationId?: string
   ): VacationPreview => {
     if (!userProfile) {
-      return { canAfford: false, lowestBalance: 0, lowestBalanceWeekEnd: null, balanceAfter: 0 };
+      return { canAfford: false, lowestBalance: 0, lowestBalanceWeekEnd: null, balanceAfter: 0, capHoursSaved: 0 };
     }
 
     const filteredVacations = excludeVacationId
@@ -155,13 +163,20 @@ export const useVacationCalculator = () => {
       }
     }
 
+    // When editing, the baseline includes the trip's current dates
+    const capHoursSaved = Math.max(
+      0,
+      baselineForfeited - sumForfeitedHours(weeks, getCapLookaheadWindow())
+    );
+
     return {
       canAfford: lowestBalance >= 0,
       lowestBalance,
       lowestBalanceWeekEnd,
       balanceAfter: balanceAfter ?? userProfile.currentBalance,
+      capHoursSaved,
     };
-  }, [userProfile, plannedVacations, forecastPeriod, holidays]);
+  }, [userProfile, plannedVacations, forecastPeriod, holidays, baselineForfeited]);
 
   // Validation helper - check if a vacation can be afforded
   // If excludeVacationId is provided, that vacation is excluded from the calculation
@@ -169,9 +184,9 @@ export const useVacationCalculator = () => {
   const canAffordVacation = useCallback((
     vacation: Omit<PlannedVacation, 'id'> & { id?: string },
     excludeVacationId?: string
-  ): { canAfford: boolean; projectedBalance: number } => {
-    const { canAfford, lowestBalance } = previewVacation(vacation, excludeVacationId);
-    return { canAfford, projectedBalance: lowestBalance };
+  ): { canAfford: boolean; projectedBalance: number; capHoursSaved: number } => {
+    const { canAfford, lowestBalance, capHoursSaved } = previewVacation(vacation, excludeVacationId);
+    return { canAfford, projectedBalance: lowestBalance, capHoursSaved };
   }, [previewVacation]);
 
   return {

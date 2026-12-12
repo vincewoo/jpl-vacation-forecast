@@ -20,6 +20,7 @@ const renderModal = (
     lowestBalance: canAfford ? 80 : -12,
     lowestBalanceWeekEnd: canAfford ? null : '2027-01-18',
     balanceAfter: canAfford ? 110 : -12,
+    capHoursSaved: 0,
   };
   const props = {
     vacation: overrides.vacation ?? trip,

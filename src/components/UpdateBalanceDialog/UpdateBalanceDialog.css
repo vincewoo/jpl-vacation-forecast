@@ -1,0 +1,87 @@
+.update-balance-dialog {
+  max-width: 460px;
+}
+
+.update-balance-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.update-balance-form .confirm-dialog-actions {
+  margin-top: var(--space-2);
+}
+
+.update-balance-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.update-balance-form .input-with-suffix {
+  position: relative;
+}
+
+.update-balance-form .input-with-suffix input {
+  width: 100%;
+  padding-right: 3.75rem;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* The spinner would sit under the "hours" suffix */
+.update-balance-form .input-with-suffix input::-webkit-inner-spin-button,
+.update-balance-form .input-with-suffix input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.update-balance-form .input-suffix {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.875rem;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+
+.update-balance-form .warning-text {
+  color: var(--warning-text);
+}
+
+.update-balance-drift {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.update-balance-drift strong {
+  color: var(--text-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.drift-value {
+  margin-top: 0.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.drift-value.match {
+  color: var(--success);
+}
+
+.drift-value.under,
+.drift-value.over {
+  color: var(--warning-text);
+}
+
+@media (max-width: 480px) {
+  .update-balance-row {
+    grid-template-columns: 1fr;
+  }
+}
