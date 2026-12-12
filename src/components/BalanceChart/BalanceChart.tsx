@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -19,6 +19,8 @@ import './BalanceChart.css';
 interface BalanceChartProps {
   userProfile: UserProfile;
   weeklyBalances: WeeklyBalance[];
+  /** Move the calendar to `date`; `highlightWeek` flashes the week containing it */
+  onShowInCalendar?: (date: Date, highlightWeek: boolean) => void;
 }
 
 type RangeYears = 1 | 2 | 5;
@@ -41,6 +43,7 @@ interface ChartPoint {
 
 interface MonthRow {
   key: string;
+  monthStart: Date;
   label: string;
   used: number;
   balance: number;
@@ -88,7 +91,14 @@ const useChartColors = () => {
   return colors;
 };
 
-const ChartTooltip: React.FC<TooltipProps<number, string>> = ({ active, payload }) => {
+// On touch screens the first tap shows the tooltip; tapping the same week again jumps
+const isCoarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
+
+const ChartTooltip: React.FC<TooltipProps<number, string> & { clickable?: boolean }> = ({
+  active,
+  payload,
+  clickable,
+}) => {
   if (!active || !payload || payload.length === 0) return null;
   const point = payload[0]?.payload as ChartPoint | undefined;
   if (!point) return null;
@@ -121,6 +131,11 @@ const ChartTooltip: React.FC<TooltipProps<number, string>> = ({ active, payload 
       {point.balance >= MAX_VACATION_BALANCE && (
         <div className="tooltip-note">At the {MAX_VACATION_BALANCE}h cap — not earning</div>
       )}
+      {clickable && (
+        <div className="tooltip-hint">
+          {isCoarsePointer() ? 'Tap again' : 'Click'} to show this week in the calendar
+        </div>
+      )}
     </div>
   );
 };
@@ -138,11 +153,12 @@ const useIsNarrow = (): boolean => {
   return narrow;
 };
 
-const BalanceChart: React.FC<BalanceChartProps> = ({ userProfile, weeklyBalances }) => {
+const BalanceChart: React.FC<BalanceChartProps> = ({ userProfile, weeklyBalances, onShowInCalendar }) => {
   const [rangeYears, setRangeYears] = useState<RangeYears>(2);
   const [view, setView] = useState<'chart' | 'table'>('chart');
   const colors = useChartColors();
   const isNarrow = useIsNarrow();
+  const lastTapX = useRef<number | null>(null);
   const gradientId = useId().replace(/:/g, '');
 
   const data = useMemo(() => {
@@ -194,6 +210,7 @@ const BalanceChart: React.FC<BalanceChartProps> = ({ userProfile, weeklyBalances
       if (!row || row.key !== key) {
         row = {
           key,
+          monthStart: new Date(d.getFullYear(), d.getMonth(), 1),
           label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
           used: 0,
           balance: p.balance,
@@ -296,9 +313,26 @@ const BalanceChart: React.FC<BalanceChartProps> = ({ userProfile, weeklyBalances
       </div>
 
       {view === 'chart' ? (
-        <div className="balance-chart-plot" role="img" aria-label={summary}>
+        <div
+          className={`balance-chart-plot${onShowInCalendar ? ' is-clickable' : ''}`}
+          role="img"
+          aria-label={summary}
+        >
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={points} margin={{ top: 16, right: 12, bottom: 0, left: -8 }}>
+            <AreaChart
+              data={points}
+              margin={{ top: 16, right: 12, bottom: 0, left: -8 }}
+              onClick={(state) => {
+                const point = state?.activePayload?.[0]?.payload as ChartPoint | undefined;
+                if (!point || !onShowInCalendar) return;
+                if (isCoarsePointer() && lastTapX.current !== point.x) {
+                  lastTapX.current = point.x;
+                  return;
+                }
+                lastTapX.current = null;
+                onShowInCalendar(new Date(point.x), true);
+              }}
+            >
               <defs>
                 <linearGradient id={`${gradientId}-stroke`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset={zeroOffset} stopColor={colors.line} />
@@ -372,7 +406,9 @@ const BalanceChart: React.FC<BalanceChartProps> = ({ userProfile, weeklyBalances
               )}
 
               <Tooltip
-                content={<ChartTooltip />}
+                content={<ChartTooltip clickable={!!onShowInCalendar} />}
+                // Touch: keep the tooltip up after the finger lifts (hover would hide it)
+                trigger={isCoarsePointer() ? 'click' : 'hover'}
                 cursor={{ stroke: colors.axis, strokeWidth: 1 }}
                 isAnimationActive={false}
               />
@@ -407,7 +443,20 @@ const BalanceChart: React.FC<BalanceChartProps> = ({ userProfile, weeklyBalances
             <tbody>
               {months.map((m) => (
                 <tr key={m.key}>
-                  <th scope="row">{m.label}</th>
+                  <th scope="row">
+                    {onShowInCalendar ? (
+                      <button
+                        type="button"
+                        className="month-link"
+                        onClick={() => onShowInCalendar(m.monthStart, false)}
+                        title="Show in calendar"
+                      >
+                        {m.label}
+                      </button>
+                    ) : (
+                      m.label
+                    )}
+                  </th>
                   <td>{m.used > 0 ? `${m.used.toFixed(1)}h` : '—'}</td>
                   <td className={m.balance < 0 ? 'negative' : undefined}>{m.balance.toFixed(1)}h</td>
                 </tr>

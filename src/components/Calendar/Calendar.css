@@ -9,6 +9,7 @@
 }
 
 .calendar-card {
+  scroll-margin-top: 4.5rem; /* clear the sticky header when the chart scrolls here */
   padding: var(--space-5);
 }
 
@@ -845,5 +846,43 @@
 
   .toast-action kbd {
     display: none;
+  }
+}
+
+/* ---------- Week flash after jumping from the balance chart ---------- */
+.react-calendar__tile.jump-week::after {
+  content: '';
+  position: absolute;
+  inset: 1px 0;
+  z-index: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border-top: 2px solid var(--primary);
+  border-bottom: 2px solid var(--primary);
+  animation: jump-week-fade 3s ease-out forwards;
+}
+
+.react-calendar__tile.jump-week-start::after {
+  left: 1px;
+  border-left: 2px solid var(--primary);
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
+}
+
+.react-calendar__tile.jump-week-end::after {
+  right: 1px;
+  border-right: 2px solid var(--primary);
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+
+@keyframes jump-week-fade {
+  0%, 60% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-calendar__tile.jump-week::after {
+    animation: none;
   }
 }

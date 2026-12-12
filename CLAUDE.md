@@ -196,6 +196,7 @@ export const parseDate = (dateStr: string): Date => {
 - Colors come from the CSS tokens via `getComputedStyle`, re-read when the `dark` class changes on `<html>`
 - Table view lists month-end balances and hours used per month (also serves as the accessible alternative)
 - Loaded with `React.lazy` from App.tsx; `.balance-chart-placeholder` in App.css reserves its height while it loads
+- **Jump to calendar**: clicking a week calls `onShowInCalendar(saturday, true)`; App turns it into a `CalendarJump` (`{date, highlightWeek, key}`) passed to `CalendarView` as `jumpTo`. The calendar shows that month first, scrolls its card into view (`scroll-margin-top` clears the sticky header) and flashes the Sun–Sat row via `jump-week` tile classes for 3 seconds. Month names in the table view jump to the month without a flash. On touch screens (`pointer: coarse`) the tooltip uses `trigger="click"` and the first tap only shows it; tapping the same week again jumps
 
 ## Holiday Management
 

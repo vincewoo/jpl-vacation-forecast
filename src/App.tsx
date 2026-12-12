@@ -3,7 +3,7 @@ import { useVacationCalculator } from './hooks/useVacationCalculator';
 import { useHolidays } from './hooks/useHolidays';
 import { useAuth } from './hooks/useAuth';
 import UserInputForm from './components/UserInputForm/UserInputForm';
-import CalendarView from './components/Calendar/CalendarView';
+import CalendarView, { CalendarJump } from './components/Calendar/CalendarView';
 import { CloudSyncSettings } from './components/CloudSync/CloudSyncSettings';
 import { SyncStatusIndicator } from './components/CloudSync/SyncStatusIndicator';
 import WelcomeScreen from './components/WelcomeScreen/WelcomeScreen';
@@ -44,6 +44,12 @@ const App: React.FC = () => {
   const { user, loading: authLoading, initialSyncComplete } = useAuth();
 
   // Theme: an explicit choice is saved; otherwise follow the system setting
+  // Clicking a week (or month) in the balance chart moves the calendar there
+  const [calendarJump, setCalendarJump] = useState<CalendarJump | null>(null);
+  const showInCalendar = useCallback((date: Date, highlightWeek: boolean) => {
+    setCalendarJump({ date, highlightWeek, key: Date.now() });
+  }, []);
+
   const [isDarkMode, setIsDarkMode] = useState(() => {
     const savedTheme = localStorage.getItem('theme');
     if (savedTheme === 'dark' || savedTheme === 'light') return savedTheme === 'dark';
@@ -169,7 +175,11 @@ const App: React.FC = () => {
           />
 
           <Suspense fallback={<div className="balance-chart-placeholder card" aria-hidden="true" />}>
-            <BalanceChart userProfile={userProfile} weeklyBalances={weeklyBalances} />
+            <BalanceChart
+              userProfile={userProfile}
+              weeklyBalances={weeklyBalances}
+              onShowInCalendar={showInCalendar}
+            />
           </Suspense>
 
           <CloudSyncSettings
@@ -188,6 +198,7 @@ const App: React.FC = () => {
             onRestoreVacation={restorePlannedVacation}
             canAffordVacation={canAffordVacation}
             previewVacation={previewVacation}
+            jumpTo={calendarJump}
           />
         </div>
       );
