@@ -4,7 +4,7 @@
 
 .vacation-list-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   margin-bottom: var(--space-2);
@@ -14,6 +14,15 @@
   font-size: 1.0625rem;
   font-weight: 650;
   color: var(--text-heading);
+}
+
+.vacation-list-header h3 {
+  margin-right: auto;
+}
+
+.vacation-list-header .export-button .icon {
+  width: 0.9375rem;
+  height: 0.9375rem;
 }
 
 .vacation-list-summary {

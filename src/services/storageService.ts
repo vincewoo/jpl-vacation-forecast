@@ -1,5 +1,4 @@
-import { doc, setDoc, getDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
-import { getFirebaseDb } from '../config/firebase';
+import { loadFirebase } from '../config/firebase';
 import { logError } from '../utils/logger';
 
 export type StorageMode = 'localStorage' | 'cloud-sync';
@@ -15,7 +14,7 @@ export class StorageService {
   private mode: StorageMode = 'localStorage';
   private userId: string | null = null;
   private listeners: Map<string, Set<StorageListener<any>>> = new Map();
-  private unsubscribers: Map<string, Unsubscribe> = new Map();
+  private unsubscribers: Map<string, () => void> = new Map();
   private validators: Map<string, (data: any) => boolean> = new Map();
 
   /**
@@ -98,18 +97,15 @@ export class StorageService {
     // If in cloud sync mode and have userId, try Firebase
     if (this.mode === 'cloud-sync' && this.userId) {
       try {
-        const db = getFirebaseDb();
-        if (db) {
-          const docRef = doc(db, 'users', this.userId, 'data', key);
-          const docSnap = await getDoc(docRef);
-          if (docSnap.exists()) {
-            const value = docSnap.data().value;
-            if (validator && !validator(value)) {
-              logError(`Validation failed for ${key} from Firebase`, { value });
-              return defaultValue;
-            }
-            return value as T;
+        const client = await loadFirebase();
+        const cloudDoc = client ? await client.readDoc(this.userId, key) : null;
+        if (cloudDoc) {
+          const value = cloudDoc.value;
+          if (validator && !validator(value)) {
+            logError(`Validation failed for ${key} from Firebase`, { value });
+            return defaultValue;
           }
+          return value as T;
         }
       } catch (error) {
         logError(`Error reading ${key} from Firebase`, error);
@@ -136,13 +132,9 @@ export class StorageService {
     // If in cloud sync mode, also write to Firebase
     if (this.mode === 'cloud-sync' && this.userId) {
       try {
-        const db = getFirebaseDb();
-        if (db) {
-          const docRef = doc(db, 'users', this.userId, 'data', key);
-          await setDoc(docRef, {
-            value,
-            updatedAt,
-          });
+        const client = await loadFirebase();
+        if (client) {
+          await client.writeDoc(this.userId, key, { value, updatedAt });
         }
       } catch (error) {
         logError(`Error writing ${key} to Firebase`, error);
@@ -197,8 +189,8 @@ export class StorageService {
       throw new Error('Cloud sync not enabled');
     }
 
-    const db = getFirebaseDb();
-    if (!db) {
+    const client = await loadFirebase();
+    if (!client) {
       throw new Error('Firebase not configured');
     }
 
@@ -216,11 +208,7 @@ export class StorageService {
           }
 
           const updatedAt = new Date().toISOString();
-          const docRef = doc(db, 'users', this.userId, 'data', key);
-          await setDoc(docRef, {
-            value,
-            updatedAt,
-          });
+          await client.writeDoc(this.userId, key, { value, updatedAt });
           window.localStorage.setItem(this.timestampKey(key), updatedAt);
         }
       } catch (error) {
@@ -245,8 +233,8 @@ export class StorageService {
       throw new Error('Cloud sync not enabled');
     }
 
-    const db = getFirebaseDb();
-    if (!db) {
+    const client = await loadFirebase();
+    if (!client) {
       throw new Error('Firebase not configured');
     }
 
@@ -254,11 +242,9 @@ export class StorageService {
 
     for (const key of keys) {
       try {
-        const docRef = doc(db, 'users', this.userId, 'data', key);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
+        const data = await client.readDoc(this.userId, key);
+        if (data) {
           foundInCloud.push(key);
-          const data = docSnap.data();
           const value = data.value;
           const cloudUpdatedAt: string | undefined = data.updatedAt;
 
@@ -297,42 +283,50 @@ export class StorageService {
    * Set up real-time Firebase listener for a key
    */
   private setupFirebaseListener(key: string) {
-    if (!this.userId) return;
+    const userId = this.userId;
+    if (!userId) return;
 
-    const db = getFirebaseDb();
-    if (!db) return;
+    // The SDK loads asynchronously; hold the slot with a cancel function so a
+    // cleanup that happens before it loads also prevents the listener starting
+    let cancelled = false;
+    this.unsubscribers.set(key, () => {
+      cancelled = true;
+    });
 
-    try {
-      const docRef = doc(db, 'users', this.userId, 'data', key);
-      const unsubscribe = onSnapshot(docRef, (snapshot) => {
-        if (snapshot.exists()) {
-          const data = snapshot.data();
-          const value = data.value;
+    void loadFirebase().then((client) => {
+      if (cancelled || !client) return;
+      try {
+        const unsubscribe = client.watchDoc(
+          userId,
+          key,
+          (data) => {
+            const value = data.value;
 
-          // Validate if validator exists
-          const validator = this.validators.get(key);
-          if (validator && !validator(value)) {
-            logError(`Validation failed for incoming cloud sync data for ${key}`, { value });
-            return;
+            // Validate if validator exists
+            const validator = this.validators.get(key);
+            if (validator && !validator(value)) {
+              logError(`Validation failed for incoming cloud sync data for ${key}`, { value });
+              return;
+            }
+
+            // Update localStorage (and keep the timestamp bookkeeping in sync)
+            window.localStorage.setItem(key, JSON.stringify(value));
+            if (data.updatedAt) {
+              window.localStorage.setItem(this.timestampKey(key), data.updatedAt);
+            }
+
+            // Notify listeners
+            this.notifyListeners(key, value);
+          },
+          (error) => {
+            logError(`Firebase listener error for ${key}`, error);
           }
-
-          // Update localStorage (and keep the timestamp bookkeeping in sync)
-          window.localStorage.setItem(key, JSON.stringify(value));
-          if (data.updatedAt) {
-            window.localStorage.setItem(this.timestampKey(key), data.updatedAt);
-          }
-
-          // Notify listeners
-          this.notifyListeners(key, value);
-        }
-      }, (error) => {
-        logError(`Firebase listener error for ${key}`, error);
-      });
-
-      this.unsubscribers.set(key, unsubscribe);
-    } catch (error) {
-      logError(`Error setting up Firebase listener for ${key}`, error);
-    }
+        );
+        this.unsubscribers.set(key, unsubscribe);
+      } catch (error) {
+        logError(`Error setting up Firebase listener for ${key}`, error);
+      }
+    });
   }
 
   /**

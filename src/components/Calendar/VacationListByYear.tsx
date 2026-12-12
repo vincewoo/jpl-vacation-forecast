@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { PlannedVacation, WorkSchedule, Holiday } from '../../types';
 import { parseDate } from '../../utils/dateUtils';
 import { getVacationHours } from '../../utils/workScheduleUtils';
-import { PencilIcon, TrashIcon, ChevronRightIcon } from '../Icons/Icons';
+import { PencilIcon, TrashIcon, ChevronRightIcon, DownloadIcon } from '../Icons/Icons';
+import { buildVacationsIcs, downloadIcs } from '../../utils/icsExport';
 import './VacationListByYear.css';
 
 interface VacationListByYearProps {
@@ -120,6 +121,15 @@ const VacationListByYear: React.FC<VacationListByYearProps> = ({
   const upcomingCount = upcomingGroup
     ? upcomingGroup.years.reduce((sum, y) => sum + y.vacations.length, 0)
     : 0;
+  // Upcoming trips only: past ones are usually already on the user's calendar
+  const exportUpcoming = () => {
+    if (!upcomingGroup) return;
+    const items = upcomingGroup.years.flatMap((y) =>
+      y.vacations.map((vacation) => ({ vacation, hours: getNetHours(vacation) }))
+    );
+    downloadIcs(buildVacationsIcs(items), 'jpl-vacations.ics');
+  };
+
   const pastCount = pastGroup ? pastGroup.years.reduce((sum, y) => sum + y.vacations.length, 0) : 0;
 
   const renderRows = (vacationList: PlannedVacation[]) => (
@@ -184,9 +194,20 @@ const VacationListByYear: React.FC<VacationListByYearProps> = ({
       <header className="vacation-list-header">
         <h3 id="planned-vacations-title">Planned vacations</h3>
         {upcomingCount > 0 && (
-          <span className="vacation-list-summary">
-            {upcomingCount} upcoming · {upcomingHours.toFixed(1)}h
-          </span>
+          <>
+            <span className="vacation-list-summary">
+              {upcomingCount} upcoming · {upcomingHours.toFixed(1)}h
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm export-button"
+              onClick={exportUpcoming}
+              title="Download upcoming vacations as a calendar file (.ics) for Outlook, Google or Apple Calendar"
+            >
+              <DownloadIcon />
+              Export
+            </button>
+          </>
         )}
       </header>
 

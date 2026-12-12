@@ -13,6 +13,7 @@ The application follows a hierarchical component structure:
 - **VacationPlanner**: Vacation entry management (list view)
 - **CalendarView**: Visual calendar interface for vacation planning
 - **VacationRecommender**: AI-powered vacation opportunity finder with composite scoring
+- **PlanSwitcher**: "what-if" plan picker above the summary (switch, duplicate, new empty, rename, delete; up to 3 plans)
 - **BalanceSummary**: Headline numbers above the calendar (balance today, end of this/next year, lowest point in the next 2 years) plus a 320h-cap warning
 - **BalanceChart**: Area chart of the projected end-of-week balance (1/2/5-year range, Chart/Table toggle), lazy-loaded so Recharts stays out of the main bundle
 - **ConfirmDialog**: Reusable confirmation dialog (used for Reset Profile)
@@ -198,6 +199,17 @@ export const parseDate = (dateStr: string): Date => {
 - Loaded with `React.lazy` from App.tsx; `.balance-chart-placeholder` in App.css reserves its height while it loads
 - **Jump to calendar**: clicking a week calls `onShowInCalendar(saturday, true)`; App turns it into a `CalendarJump` (`{date, highlightWeek, key}`) passed to `CalendarView` as `jumpTo`. The calendar shows that month first, scrolls its card into view (`scroll-margin-top` clears the sticky header) and flashes the Sun–Sat row via `jump-week` tile classes for 3 seconds. Month names in the table view jump to the month without a flash. On touch screens (`pointer: coarse`) the tooltip uses `trigger="click"` and the first tap only shows it; tapping the same week again jumps
 
+## What-if Plans
+
+**Decision**: Up to three named plans ([src/hooks/useVacationPlans.ts](src/hooks/useVacationPlans.ts)). The **active** plan's vacations stay in `jpl-vacation-planned-vacations`, so the calendar, summary, Top Picks, export and validation all work on "the current plan" unchanged; the other plans' vacations live in `jpl-vacation-plans`.
+
+- Switching stores the live list into the outgoing plan's entry, empties the incoming plan's entry (it's now in the main key) and swaps the main key — so the active plan's `vacations` in `jpl-vacation-plans` is always `[]` and must not be read
+- With no `jpl-vacation-plans` there's one implicit plan, "My plan" (id `default`), saved only once something changes
+- Duplicating keeps vacation ids, so exported calendar events (UID = vacation id) stay the same events
+- Switching plans clears the calendar's Undo toast and any selection in progress (`planId` prop), so an Undo can't restore a trip into a different plan
+- `planForecasts` runs the weekly engine for every plan (only when there are 2+) for the chart's **Compare** view
+- **Chart colors**: each plan keeps the color of its position (`--series-1..3` in index.css: blue, orange, aqua), whichever plan is showing — color follows the plan, not "active". These were checked for color-vision separation against both themes' card surfaces; the light orange/aqua are under 3:1 contrast, so the legend, tooltip and table view carry the values too. Comparing, the showing plan is drawn as the area (with trip shading) and the others as lines; the red-below-zero gradient is only used when a single plan is shown
+
 ## Holiday Management
 
 ### Holiday Data Structure
@@ -259,6 +271,8 @@ export const parseDate = (dateStr: string): Date => {
 - `jpl-vacation-user-profile`: User configuration
 - `jpl-vacation-planned-vacations`: Array of planned vacation objects
 - `jpl-vacation-holidays`: Cached holiday data with version tracking
+- `jpl-vacation-plans`: What-if plans (`{ activePlanId, plans: [{ id, name, vacations }] }`); absent until a second plan is created
+- `jpl-vacation-cloud-session`: Whether to load Firebase at startup (see Cloud Sync)
 
 **Format**:
 ```typescript
@@ -293,6 +307,11 @@ export const parseDate = (dateStr: string): Date => {
 - Seamless transition between devices
 - Falls back gracefully if Firebase not configured
 - Data remains in localStorage even with cloud sync enabled
+
+**Lazy-loaded SDK**: All Firebase imports live in [src/config/firebaseClient.ts](src/config/firebaseClient.ts), which is only loaded through `loadFirebase()` (dynamic import) in [src/config/firebase.ts](src/config/firebase.ts). Never import `firebase/*` elsewhere except as `import type`, or the SDK (~450 KB) goes back into the main bundle.
+- At startup the SDK loads only if `mayHaveCloudSession()`: the `jpl-vacation-cloud-session` localStorage flag (`'1'` signed in, `'0'` known signed out), or, when the flag is missing (sessions from before it existed), Firebase Auth's `firebaseLocalStorageDb` IndexedDB database
+- Sign-in buttons call `prefetchFirebase` on pointer enter/down and focus, and the welcome screen prefetches after 1.5 s, so `signInWithPopup` still runs inside the click's user activation (browsers block late popups). `auth/popup-blocked` asks the user to click again
+- `useAuth` is backed by one module-level store (`useSyncExternalStore`), so the auth listener and the initial sync run once no matter how many components call it. The listener does the initial sync (pull from cloud, then push keys the cloud lacks, newest copy wins); `signInWithGoogle` only opens the popup
 
 **User Flow** (commit dc89755):
 - **WelcomeScreen**: New users choose "Get Started" or existing users "Sign in with Google"
@@ -485,6 +504,16 @@ const isBracketed = (
 - Allows user to compare trade-offs (e.g., 5 days vs. 7 days starting same week)
 - Sorting by composite score naturally bubbles best options to top
 
+## Calendar Export
+
+**Decision**: "Export" in the Planned vacations header downloads upcoming vacations as `jpl-vacations.ics` ([src/utils/icsExport.ts](src/utils/icsExport.ts)).
+
+- All-day events: `DTSTART;VALUE=DATE` is the first day, `DTEND` the day *after* the last (exclusive, per RFC 5545); dates come from local components
+- `UID` is `<vacation id>@jpl-vacation-forecast`, so re-importing updates the same events instead of duplicating them
+- Summary is the description (or "Vacation"); the description carries net hours and the Personal Day note; marked busy / out of office (`TRANSP:OPAQUE`, `X-MICROSOFT-CDO-BUSYSTATUS:OOF`)
+- `DTSTAMP` is the only UTC value in the app — it's a timestamp, which RFC 5545 requires in UTC
+- Text is escaped and lines folded at 75 octets; CRLF line endings
+
 ## Validation and Error Handling
 
 ### Negative Balance Prevention
@@ -536,17 +565,19 @@ const isBracketed = (
 
 ### Potential Enhancements
 1. **Holiday Customization**: UI for adding/editing holidays
-2. **Export Functionality**: Export vacation plans to iCal, Google Calendar, or Excel
+2. **Export Functionality**: Export to Excel/CSV (iCalendar export is done, see below)
 3. **Multiple Scenarios**: Compare different vacation planning scenarios
 4. **Accrual Caps**: Enforce maximum balance limits per JPL policy
 5. **Carry-over Rules**: Model year-end carry-over limits
 6. **Team View**: Share vacation schedules with team members (would require backend)
 
 ### Technical Debt
-- Unit tests cover the core utilities (Vitest, `src/utils/__tests__`); component tests (React Testing Library) would be a good addition
+- Tests: utility unit tests in `src/utils/__tests__` (Node) and component tests in `src/components/__tests__` (React Testing Library in jsdom, opted into per file with `// @vitest-environment jsdom`). `src/test/setup.ts` adds jest-dom matchers, cleanup, and jsdom stand-ins (`matchMedia`, `ResizeObserver`, `scrollIntoView`). App-level tests use `src/test/appHelpers.tsx`: `seedStorage`, `renderApp` (fakes only `Date`, fixed to Dec 12 2026, so timers stay real), `getDayTile` / `getDayHoverTarget` for calendar days
+- `@testing-library/jest-dom` is pinned to v6 because v8 requires Vitest 5
+- ESLint has no `eslint.config.js`, so `npm run lint` doesn't run
 - Holiday data is static and currently defined through 2028 (could use a holiday API); the recommender's year selector only offers years with data
 - Cloud sync uses last-writer-wins per key via `updatedAt` timestamps — no field-level merging of concurrent edits from two devices
-- No offline detection or service worker (already works offline, but no indication)
+- No offline indicator (the service worker makes it work offline, but there's no indication)
 - Type safety could be enhanced with stricter TypeScript config
 
 ## Testing Recommendations

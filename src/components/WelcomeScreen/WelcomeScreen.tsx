@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
+import { prefetchFirebase } from '../../config/firebase';
 import PrivacyNotice from '../PrivacyNotice/PrivacyNotice';
 import { logError } from '../../utils/logger';
 import { AppMark, CloudIcon, UserPlusIcon } from '../Icons/Icons';
@@ -12,6 +13,14 @@ interface WelcomeScreenProps {
 const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onNewUser }) => {
   const { signInWithGoogle, error, loading, isFirebaseAvailable } = useAuth();
   const [signingIn, setSigningIn] = useState(false);
+
+  // "Already set up" users sign in from here, so fetch the cloud sync code
+  // in the background once the screen is up
+  useEffect(() => {
+    if (!isFirebaseAvailable) return;
+    const id = window.setTimeout(prefetchFirebase, 1500);
+    return () => window.clearTimeout(id);
+  }, [isFirebaseAvailable]);
 
   const handleExistingUser = async () => {
     setSigningIn(true);

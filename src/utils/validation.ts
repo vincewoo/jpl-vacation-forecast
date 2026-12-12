@@ -1,4 +1,4 @@
-import { UserProfile, PlannedVacation, Holiday, ScheduleType } from '../types';
+import { UserProfile, PlannedVacation, Holiday, ScheduleType, VacationPlansState } from '../types';
 
 export const MAX_DESCRIPTION_LENGTH = 500;
 export const MAX_VACATION_BALANCE = 2000;
@@ -79,3 +79,30 @@ export const isValidHolidayArray = (data: any): data is Holiday[] => {
   if (!Array.isArray(data)) return false;
   return data.every(isValidHoliday);
 };
+
+export const MAX_PLANS = 3;
+export const MAX_PLAN_NAME_LENGTH = 40;
+
+/**
+ * Type guard for the what-if plans state
+ */
+export const isValidPlansState = (data: any): data is VacationPlansState => {
+  if (!data || typeof data !== 'object') return false;
+  if (typeof data.activePlanId !== 'string' || data.activePlanId.length > MAX_ID_LENGTH) return false;
+  if (!Array.isArray(data.plans) || data.plans.length === 0 || data.plans.length > MAX_PLANS) return false;
+  const validPlans = data.plans.every(
+    (plan: any) =>
+      plan &&
+      typeof plan === 'object' &&
+      typeof plan.id === 'string' &&
+      plan.id.length <= MAX_ID_LENGTH &&
+      typeof plan.name === 'string' &&
+      plan.name.length <= MAX_PLAN_NAME_LENGTH &&
+      isValidPlannedVacationArray(plan.vacations)
+  );
+  return validPlans && data.plans.some((plan: any) => plan.id === data.activePlanId);
+};
+
+/** Null means "no plans saved yet" (a single implicit plan) */
+export const isValidPlansStateOrNull = (data: any): boolean =>
+  data === null || isValidPlansState(data);
