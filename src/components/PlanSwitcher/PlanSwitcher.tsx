@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Holiday, VacationPlan, WorkSchedule } from '../../types';
 import { getVacationHours } from '../../utils/workScheduleUtils';
 import { MAX_PLANS } from '../../utils/validation';
@@ -63,6 +63,8 @@ const PlanSwitcher: React.FC<PlanSwitcherProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const labelId = useId();
+  const nameId = useId();
 
   const activeIndex = Math.max(0, plans.findIndex((p) => p.id === activePlanId));
   const activePlan = plans[activeIndex]!;
@@ -107,7 +109,7 @@ const PlanSwitcher: React.FC<PlanSwitcherProps> = ({
 
   return (
     <div className="plan-switcher" ref={containerRef}>
-      <span className="plan-switcher-label">
+      <span className="plan-switcher-label" id={labelId}>
         <LayersIcon />
         {hasAlternatives ? 'Showing plan' : 'Plan'}
       </span>
@@ -117,10 +119,14 @@ const PlanSwitcher: React.FC<PlanSwitcherProps> = ({
         className="plan-switcher-trigger"
         aria-haspopup="menu"
         aria-expanded={isOpen}
+        // Read as "Showing plan Japan", not just "Japan"
+        aria-labelledby={`${labelId} ${nameId}`}
         onClick={() => setIsOpen((open) => !open)}
       >
         {hasAlternatives && <span className={`plan-dot slot-${activeIndex + 1}`} aria-hidden="true" />}
-        <span className="plan-switcher-name">{activePlan.name}</span>
+        <span className="plan-switcher-name" id={nameId}>
+          {activePlan.name}
+        </span>
         <ChevronDownIcon />
       </button>
       {!hasAlternatives && (

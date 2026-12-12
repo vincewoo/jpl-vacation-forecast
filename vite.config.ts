@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -42,4 +43,9 @@ export default defineConfig({
     }),
   ],
   base: '/jpl-vacation-forecast/',
+  test: {
+    // Utility tests run in Node; component tests opt into jsdom with a
+    // `// @vitest-environment jsdom` comment at the top of the file
+    setupFiles: ['./src/test/setup.ts'],
+  },
 })
