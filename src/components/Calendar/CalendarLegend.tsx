@@ -2,35 +2,29 @@ import React from 'react';
 
 const CalendarLegend: React.FC = () => {
   return (
-    <div className="calendar-legend">
-      <h3>Legend</h3>
-      <div className="legend-items">
-        <div className="legend-item">
-          <span className="legend-indicator vacation">V</span>
-          <span className="legend-label">Planned Vacation</span>
-        </div>
-        <div className="legend-item">
-          <span className="legend-indicator holiday">H</span>
-          <span className="legend-label">Holiday</span>
-        </div>
-        <div className="legend-item">
-          <span className="legend-indicator rdo">R</span>
-          <span className="legend-label">RDO (9/80)</span>
-        </div>
-        <div className="legend-item">
-          <span className="legend-indicator personal-day">P</span>
-          <span className="legend-label">Personal Day</span>
-        </div>
-        <div className="legend-item">
-          <span className="legend-box weekend"></span>
-          <span className="legend-label">Weekend</span>
-        </div>
-        <div className="legend-item">
-          <span className="legend-box balance-positive"></span>
-          <span className="legend-label">Balance (on Sundays)</span>
-        </div>
-      </div>
-    </div>
+    <ul className="calendar-legend" aria-label="Legend">
+      <li>
+        <span className="legend-swatch vacation" aria-hidden="true" />
+        Vacation
+      </li>
+      <li>
+        <span className="legend-swatch holiday" aria-hidden="true" />
+        Holiday
+      </li>
+      <li>
+        <span className="legend-swatch rdo" aria-hidden="true" />
+        RDO (9/80)
+      </li>
+      <li>
+        <span className="personal-day-chip legend-chip" aria-hidden="true">PD</span>
+        Personal Day
+      </li>
+      <li>
+        <span className="balance-display positive legend-chip" aria-hidden="true">120h</span>
+        Balance at end of week (Sat)
+      </li>
+      <li className="legend-hint">Click a day to start a vacation, then click the last day</li>
+    </ul>
   );
 };
 

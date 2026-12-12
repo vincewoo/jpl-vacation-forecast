@@ -1,204 +1,141 @@
-/* Calendar View Container */
+/* ==========================================================================
+   Calendar card and toolbar
+   ========================================================================== */
+
 .calendar-view {
-  background: var(--bg-secondary);
-  padding: 1.5rem;
-  border-radius: 8px;
-  box-shadow: var(--shadow-sm);
-  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
-/* Calendar Header Controls */
-.calendar-header-controls {
+.calendar-card {
+  padding: var(--space-5);
+}
+
+.calendar-toolbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
-  gap: 1rem;
+  justify-content: space-between;
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
 
-.view-toggle-buttons {
+.calendar-toolbar-nav {
   display: flex;
-  gap: 0.5rem;
-  background-color: var(--bg-hover);
-  padding: 0.25rem;
-  border-radius: 6px;
-}
-
-.view-toggle-button {
-  padding: 0.5rem 1rem;
-  background-color: transparent;
-  color: var(--text-primary);
-  border: none;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.view-toggle-button:hover {
-  background-color: var(--bg-hover-secondary);
-}
-
-.view-toggle-button.active {
-  background-color: var(--primary);
-  color: var(--text-inverse);
-  font-weight: 600;
-}
-
-.jump-to-today-button {
-  padding: 0.5rem 1rem;
-  background-color: var(--primary);
-  color: var(--text-inverse);
-  border: none;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.jump-to-today-button:hover:not(:disabled) {
-  background-color: var(--primary-hover);
-}
-
-.jump-to-today-button:disabled {
-  background-color: var(--bg-hover);
-  color: var(--text-secondary);
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-/* Banner Container - Reserve Space */
-.banner-container {
-  min-height: 3rem;
-  margin-bottom: 1rem;
-}
-
-/* Calendar Navigation Controls */
-.calendar-navigation-controls {
-  display: flex;
-  justify-content: center;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.calendar-nav-button {
-  padding: 0.5rem 1.5rem;
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-  border: 1px solid var(--border-primary);
-  border-radius: 4px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.calendar-nav-button:hover {
-  background-color: var(--bg-hover-secondary);
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
-/* Selection and Error Banners */
-.selection-banner,
-.error-banner {
-  padding: 0.75rem 1rem;
-  border-radius: 4px;
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  animation: slideDown 0.2s ease-out;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.selection-banner {
-  background-color: var(--banner-info-bg);
-  border: 1px solid var(--banner-info-border);
-  color: var(--banner-info-text);
-}
-
-.error-banner {
-  background-color: var(--banner-error-bg);
-  border: 1px solid var(--banner-error-border);
-  color: var(--banner-error-text);
-}
-
-.cancel-link,
-.close-error {
-  background: none;
-  border: none;
-  color: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-  font-size: inherit;
-  padding: 0;
-  margin-left: 0.5rem;
-}
-
-.close-error {
-  font-size: 1.5rem;
-  line-height: 1;
-  text-decoration: none;
-  font-weight: bold;
-}
-
-/* Two Month Grid Layout */
-.two-month-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 2rem;
-  margin-top: 1rem;
-  overflow: hidden;
-  position: relative;
-}
-
-.two-month-grid.slide-forward {
-  animation: slideInFromRight 0.3s ease-out;
-}
-
-.two-month-grid.slide-backward {
-  animation: slideInFromLeft 0.3s ease-out;
-}
-
-.two-month-calendar {
-  background: var(--bg-secondary);
-  border-radius: 4px;
+.nav-buttons {
+  display: inline-flex;
   border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: var(--shadow-xs);
 }
 
-.two-month-calendar-header {
-  text-align: center;
-  font-weight: 600;
-  font-size: 1.1rem;
-  padding: 0.75rem 1rem;
-  background-color: var(--bg-hover);
-  border-bottom: 1px solid var(--border-primary);
+.nav-buttons .icon-btn {
+  border-radius: 0;
+  width: 2rem;
+  height: 2rem;
+}
+
+.nav-buttons .icon-btn + .icon-btn {
+  border-left: 1px solid var(--border-primary);
+}
+
+.calendar-range-label .range-short {
+  display: none;
+}
+
+.calendar-range-label {
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   color: var(--text-heading);
-  border-radius: 4px 4px 0 0;
+  margin: 0 var(--space-2);
+  white-space: nowrap;
 }
 
-.two-month-calendar .react-calendar {
-  width: 100%;
-  border: none;
+/* Legend */
+.calendar-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-4) 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.calendar-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legend-swatch {
+  width: 1.125rem;
+  height: 0.75rem;
+  border-radius: 3px;
+}
+
+.legend-swatch.vacation {
+  background: var(--calendar-vacation-bg);
+  box-shadow: inset 3px 0 0 var(--calendar-vacation);
+}
+
+.legend-swatch.holiday {
+  background: var(--calendar-holiday-bg);
+  box-shadow: inset 0 0 0 1px var(--calendar-holiday);
+}
+
+.legend-swatch.rdo {
+  background: var(--calendar-rdo-bg);
+  box-shadow: inset 0 0 0 1px var(--calendar-rdo);
+}
+
+.calendar-legend .legend-chip {
+  position: static;
+}
+
+.calendar-legend .legend-hint {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+
+/* ==========================================================================
+   Month grid
+   ========================================================================== */
+
+.month-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.month-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.month-grid--6,
+.month-grid--12 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.month-grid.slide-forward {
+  animation: slideInFromRight 0.25s ease-out;
+}
+
+.month-grid.slide-backward {
+  animation: slideInFromLeft 0.25s ease-out;
 }
 
 @keyframes slideInFromRight {
   from {
-    opacity: 0.7;
-    transform: translateX(30px);
+    opacity: 0.4;
+    transform: translateX(16px);
   }
   to {
     opacity: 1;
@@ -208,8 +145,8 @@
 
 @keyframes slideInFromLeft {
   from {
-    opacity: 0.7;
-    transform: translateX(-30px);
+    opacity: 0.4;
+    transform: translateX(-16px);
   }
   to {
     opacity: 1;
@@ -217,689 +154,696 @@
   }
 }
 
-/* Calendar Customization */
+.month-card {
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-secondary);
+  min-width: 0;
+}
+
+.month-card-header {
+  padding: 0.625rem 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-heading);
+  border-bottom: 1px solid var(--border-light);
+}
+
+/* ==========================================================================
+   react-calendar overrides (its default stylesheet is still imported)
+   ========================================================================== */
+
 .react-calendar {
   width: 100%;
+  max-width: 100%;
   border: none;
+  background: transparent;
   font-family: inherit;
-  background-color: var(--bg-secondary);
-}
-
-.react-calendar__navigation {
-  margin-bottom: 1rem;
-  height: 44px;
-  display: flex;
-}
-
-.react-calendar__navigation button {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--primary);
-  background: none;
-  border: none;
-  min-width: 44px;
-  cursor: pointer;
-}
-
-.react-calendar__navigation button:enabled:hover {
-  background-color: var(--bg-hover-secondary);
-  border-radius: 4px;
-}
-
-.react-calendar__navigation button:disabled {
-  background-color: transparent;
-  color: var(--text-secondary);
-  opacity: 0.5;
+  line-height: 1.2;
 }
 
 .react-calendar__month-view__weekdays {
-  text-transform: uppercase;
+  font-size: 0.6875rem;
   font-weight: 600;
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  padding: 0.5rem 0;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  text-align: left;
 }
 
 .react-calendar__month-view__weekdays__weekday {
-  padding: 0.5rem;
-  text-align: center;
+  padding: 0.5rem 0.5rem 0.375rem;
 }
 
 .react-calendar__month-view__weekdays__weekday abbr {
   text-decoration: none;
+  cursor: default;
 }
 
-.react-calendar__tile {
+/* Tiles */
+.react-calendar .react-calendar__tile {
   position: relative;
-  height: 80px;
-  padding: 4px;
-  border: 1px solid var(--border-primary);
-  background: var(--bg-secondary);
+  height: 76px;
+  padding: 6px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-light);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  text-align: left;
+  overflow: hidden;
   cursor: pointer;
-  font-size: 0.875rem;
+  transition: background-color 0.1s;
+}
+
+.react-calendar .react-calendar__tile:enabled:hover,
+.react-calendar .react-calendar__tile:enabled:focus {
+  background: var(--bg-hover);
+}
+
+.react-calendar .react-calendar__tile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* Date number */
+.react-calendar__tile > abbr {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-full);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* react-calendar's own state colors are replaced by ours */
+.react-calendar .react-calendar__tile--now,
+.react-calendar .react-calendar__tile--active,
+.react-calendar .react-calendar__tile--hasActive,
+.react-calendar .react-calendar__tile--now:enabled:hover,
+.react-calendar .react-calendar__tile--active:enabled:hover {
+  background: transparent;
   color: var(--text-primary);
 }
 
-.react-calendar__tile:enabled:hover {
-  background-color: var(--bg-hover);
+.react-calendar__month-view__days__day--weekend,
+.react-calendar__month-view__days__day--neighboringMonth {
+  color: var(--text-primary);
 }
 
-.react-calendar__tile--now {
-  border: 2px solid var(--primary);
-}
-
-.react-calendar__tile--active {
-  background-color: var(--primary) !important;
+/* Today: filled circle behind the date number, visible on any day type */
+.react-calendar__tile--now > abbr {
+  background-color: var(--primary);
   color: var(--text-inverse);
+  font-weight: 700;
 }
 
-/* Day Type Styling */
-.react-calendar__tile--vacation {
-  background-color: var(--calendar-vacation-bg) !important;
-  border-left: 4px solid var(--calendar-vacation) !important;
+/* Day types */
+.react-calendar .react-calendar__tile--weekend {
+  background: var(--calendar-weekend-bg);
 }
 
-.react-calendar__tile--holiday {
-  background-color: var(--calendar-holiday-bg) !important;
-  border-left: 4px solid var(--calendar-holiday) !important;
+.react-calendar__tile--weekend > abbr {
+  color: var(--text-secondary);
 }
 
-.react-calendar__tile--rdo {
-  background-color: var(--calendar-rdo-bg) !important;
-  border-left: 4px solid var(--calendar-rdo) !important;
+.react-calendar .react-calendar__tile--rdo {
+  background: var(--calendar-rdo-bg);
 }
 
-.react-calendar__tile--weekend {
-  background-color: var(--calendar-weekend-bg);
+.react-calendar .react-calendar__tile--holiday {
+  background: var(--calendar-holiday-bg);
 }
 
-/* Selection States */
-.react-calendar__tile--in-selection {
-  background-color: var(--calendar-selection-bg) !important;
-  border: 2px dashed var(--calendar-selection) !important;
+.react-calendar__tile--holiday > abbr {
+  color: var(--calendar-holiday-text);
+  font-weight: 650;
 }
 
-.react-calendar__tile--selection-start,
-.react-calendar__tile--selection-end {
-  background-color: var(--calendar-selection-solid) !important;
-  border: 2px solid var(--calendar-selection) !important;
+/* Vacations and the in-progress selection are drawn as bands that run
+   continuously across a row, with rounded ends where they start and stop */
+.react-calendar__tile--vacation::before,
+.react-calendar__tile--in-selection::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  right: 0;
+  z-index: 0;
+  pointer-events: none;
 }
 
-/* Hidden tiles (beyond last week of month) */
-.react-calendar__tile--hidden {
+.react-calendar__tile--vacation::before {
+  background: var(--calendar-vacation-bg);
+}
+
+.react-calendar__tile--vacation.vacation-start::before {
+  left: 3px;
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
+  box-shadow: inset 3px 0 0 var(--calendar-vacation);
+}
+
+.react-calendar__tile--vacation.vacation-end::before {
+  right: 3px;
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+
+.react-calendar__tile--vacation > abbr {
+  color: var(--calendar-vacation-text);
+  font-weight: 600;
+}
+
+.react-calendar__tile--in-selection::before {
+  background: var(--calendar-selection-bg);
+  border-top: 1.5px dashed var(--calendar-selection);
+  border-bottom: 1.5px dashed var(--calendar-selection);
+}
+
+.react-calendar__tile--in-selection.selection-band-start::before {
+  left: 3px;
+  border-left: 1.5px dashed var(--calendar-selection);
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
+}
+
+.react-calendar__tile--in-selection.selection-band-end::before {
+  right: 3px;
+  border-right: 1.5px dashed var(--calendar-selection);
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+
+.react-calendar__tile--selection-start::before,
+.react-calendar__tile--selection-end::before {
+  background: var(--calendar-selection-solid);
+}
+
+/* Hidden tiles (before the 1st, after the month's last week) */
+.react-calendar .react-calendar__tile--hidden {
   visibility: hidden;
   pointer-events: none;
 }
 
 /* Next month overflow days */
-.react-calendar__tile--next-month {
-  opacity: 0.5;
-  background-color: var(--bg-hover) !important;
+.react-calendar .react-calendar__tile--next-month {
+  opacity: 0.45;
 }
 
-/* Tile Content */
+/* Tile content: positioned over the whole tile so hover is tracked anywhere */
+.calendar-tile-wrapper {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
 .calendar-tile-content {
   position: relative;
   width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
 }
 
-/* Day Indicators */
-.day-indicators {
-  display: flex;
-  gap: 2px;
+.tile-label {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  z-index: 1;
+  left: 7px;
+  right: 6px;
+  top: 32px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.indicator {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  font-weight: bold;
+.holiday-label {
+  color: var(--calendar-holiday-text);
+}
+
+.vacation-label {
+  color: var(--calendar-vacation-text);
+}
+
+.rdo-label {
+  color: var(--calendar-rdo-text);
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+}
+
+.personal-day-chip {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  padding: 1px 4px;
+  border-radius: var(--radius-xs);
+  background: var(--calendar-personal);
   color: var(--text-inverse);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
 }
 
-.indicator.vacation {
-  background-color: var(--calendar-vacation);
-}
-
-.indicator.holiday {
-  background-color: var(--calendar-holiday);
-}
-
-.indicator.rdo {
-  background-color: var(--calendar-rdo);
-}
-
-.indicator.personal-day {
-  background-color: var(--calendar-personal);
-  color: var(--text-inverse);
-  font-weight: 800; /* Extra bold to ensure readability */
-}
-
-/* Balance Display */
+/* End-of-week balance pill (Saturday tiles) */
 .balance-display {
   position: absolute;
-  bottom: 2px;
-  right: 2px;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 4px;
-  border-radius: 3px;
-  background-color: var(--bg-secondary);
-  box-shadow: var(--shadow-sm);
-  z-index: 1;
-}
-
-.balance-display.negative {
-  color: var(--error);
-  background-color: var(--balance-negative-bg);
+  right: 5px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .balance-display.positive {
-  color: var(--success-light);
+  background: var(--success-soft);
+  color: var(--success);
 }
 
-.balance-display.low-warning {
-  color: #856404;
-  background-color: #fff3cd;
-  border: 1px solid #ffc107;
-}
-
+.balance-display.low-warning,
 .balance-display.warning {
-  color: #856404;
-  background-color: #fff3cd;
-  border: 1px solid #ffc107;
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  box-shadow: inset 0 0 0 1px var(--warning-border);
 }
 
+.balance-display.negative,
 .balance-display.at-max {
-  color: #721c24;
-  background-color: #f8d7da;
-  border: 1px solid #dc3545;
-  font-weight: 700;
+  background: var(--error-soft);
+  color: var(--error);
+  box-shadow: inset 0 0 0 1px var(--banner-error-border);
 }
 
-/* Selection Overlays */
-.selection-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(76, 175, 80, 0.1);
-  pointer-events: none;
-}
-
-.selection-start-marker,
-.selection-end-marker {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--calendar-selection);
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* Double View */
-.react-calendar--doubleView {
-  width: 100%;
-}
-
-.react-calendar--doubleView .react-calendar__viewContainer {
-  display: flex;
-  gap: 2rem;
-}
-
-.react-calendar--doubleView .react-calendar__viewContainer > * {
-  flex: 1;
-}
-
-/* Six Month Grid Layout */
-.six-month-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.5rem;
-  margin-top: 1rem;
-}
-
-.six-month-calendar {
-  background: var(--bg-secondary);
-  border-radius: 4px;
-  border: 1px solid var(--border-primary);
-}
-
-.six-month-calendar-header {
-  text-align: center;
-  font-weight: 600;
-  font-size: 1.1rem;
-  padding: 0.75rem 1rem;
-  background-color: var(--bg-hover);
-  border-bottom: 1px solid var(--border-primary);
-  color: var(--text-heading);
-  border-radius: 4px 4px 0 0;
-}
-
-.six-month-calendar .react-calendar {
-  width: 100%;
-  border: none;
-}
-
-.six-month-calendar .react-calendar__tile {
-  height: 60px;
+/* Compact tiles in 6- and 12-month views */
+.month-grid--6 .react-calendar .react-calendar__tile {
+  height: 50px;
+  padding: 4px;
   font-size: 0.75rem;
-  padding: 2px;
 }
 
-.six-month-calendar .balance-display {
-  font-size: 9px;
-  padding: 1px 2px;
+.month-grid--12 .react-calendar .react-calendar__tile {
+  height: 42px;
+  padding: 3px;
+  font-size: 0.6875rem;
 }
 
-.six-month-calendar .indicator {
-  width: 12px;
-  height: 12px;
-  font-size: 7px;
+.month-grid--6 .react-calendar__tile > abbr,
+.month-grid--12 .react-calendar__tile > abbr {
+  min-width: 1.25rem;
+  height: 1.25rem;
 }
 
-/* Modal Styles */
+.month-grid--6 .tile-label,
+.month-grid--12 .tile-label,
+.month-grid--12 .personal-day-chip {
+  display: none;
+}
+
+.month-grid--6 .personal-day-chip {
+  top: 4px;
+  right: 3px;
+  font-size: 0.5625rem;
+  padding: 0 3px;
+}
+
+.month-grid--6 .balance-display,
+.month-grid--12 .balance-display {
+  right: 2px;
+  bottom: 3px;
+  padding: 0 4px;
+  font-size: 0.5625rem;
+}
+
+.month-grid--6 .react-calendar__tile--vacation::before,
+.month-grid--6 .react-calendar__tile--in-selection::before,
+.month-grid--12 .react-calendar__tile--vacation::before,
+.month-grid--12 .react-calendar__tile--in-selection::before {
+  top: 3px;
+  bottom: 3px;
+}
+
+.month-grid--6 .react-calendar__month-view__weekdays__weekday,
+.month-grid--12 .react-calendar__month-view__weekdays__weekday {
+  padding: 0.375rem 0.25rem 0.25rem 0.4375rem;
+  font-size: 0.625rem;
+}
+
+/* ==========================================================================
+   Edit vacation dialog
+   ========================================================================== */
+
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background-color: var(--modal-overlay);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: var(--space-4);
   z-index: 1000;
+  animation: fadeIn 0.15s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .modal-content {
-  background: var(--bg-secondary);
-  padding: 2rem;
-  border-radius: 8px;
-  max-width: 500px;
-  width: 90%;
+  position: relative;
+  width: 100%;
+  max-width: 460px;
   max-height: 90vh;
   overflow-y: auto;
-  box-shadow: var(--shadow-md);
-  position: relative;
+  padding: var(--space-6);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: dialogIn 0.18s ease-out;
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .modal-close-button {
   position: absolute;
-  top: 1rem;
-  right: 1rem;
-  background: none;
-  border: none;
-  font-size: 1.5rem;
-  line-height: 1;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 0.25rem;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  transition: all 0.2s;
-}
-
-.modal-close-button:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
+  top: var(--space-4);
+  right: var(--space-4);
 }
 
 .modal-content h2 {
-  margin-top: 0;
-  margin-bottom: 1.5rem;
+  font-size: 1.125rem;
+  font-weight: 650;
   color: var(--text-heading);
-  padding-right: 2rem;
+  margin-bottom: var(--space-5);
 }
 
-.modal-content .form-group {
-  margin-bottom: 1rem;
+.modal-content form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
-.modal-content label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
-  color: var(--text-heading);
-}
-
-.modal-content input[type='date'],
-.modal-content input[type='text'] {
-  width: 100%;
-  padding: 0.5rem;
-  border: 1px solid var(--border-tertiary);
-  border-radius: 4px;
-  font-size: 1rem;
-  box-sizing: border-box;
-  background-color: var(--bg-secondary);
-  color: var(--text-primary);
-}
-
-.modal-content input:focus {
-  outline: none;
-  border-color: var(--primary);
-  box-shadow: var(--shadow-focus);
+.modal-date-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
 }
 
 .hours-estimate {
-  margin: 1rem 0;
-  padding: 0.75rem;
-  background-color: var(--bg-hover);
-  border-radius: 4px;
-  font-size: 0.95rem;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-light);
+  font-size: 0.875rem;
 }
 
-.error-message {
+.hours-estimate .estimate-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.hours-estimate .estimate-row span {
+  color: var(--text-secondary);
+}
+
+.hours-estimate .estimate-row strong {
+  color: var(--text-heading);
+}
+
+.hours-estimate .estimate-row + .estimate-row {
+  margin-top: var(--space-1);
+}
+
+.hours-estimate.is-invalid {
+  background: var(--error-soft);
+  border-color: var(--banner-error-border);
+}
+
+.hours-estimate .estimate-warning {
+  margin-top: var(--space-2);
+  font-weight: 600;
   color: var(--banner-error-text);
-  background-color: var(--banner-error-bg);
-  padding: 0.75rem;
-  border-radius: 4px;
-  margin: 1rem 0;
-  font-size: 0.9rem;
 }
 
 .modal-actions {
   display: flex;
   justify-content: space-between;
-  margin-top: 1.5rem;
-  gap: 1rem;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .right-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
-.delete-button,
-.cancel-button,
-.save-button {
-  padding: 0.5rem 1rem;
-  border: none;
-  border-radius: 4px;
-  font-size: 0.95rem;
-  cursor: pointer;
-  transition: background-color 0.2s;
+/* ==========================================================================
+   Floating toasts (selection preview, errors, undo)
+   ========================================================================== */
+
+.toast-stack {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 2rem));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  z-index: 900;
+  pointer-events: none;
 }
 
-.delete-button {
-  background-color: var(--error);
-  color: var(--text-inverse);
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.875rem;
+  animation: toastIn 0.18s ease-out;
 }
 
-.delete-button:hover {
-  background-color: var(--error-hover);
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.cancel-button {
-  background-color: var(--bg-hover);
-  color: var(--text-heading);
+.toast-body {
+  flex: 1;
+  min-width: 0;
 }
 
-.cancel-button:hover {
-  background-color: var(--bg-hover-secondary);
-}
-
-.save-button {
-  background-color: var(--primary);
-  color: var(--text-inverse);
-}
-
-.save-button:hover {
-  background-color: var(--primary-hover);
-}
-
-/* Calendar Legend */
-.calendar-legend {
-  background: var(--bg-secondary);
-  padding: 1rem 1.5rem;
-  border-radius: 8px;
-  box-shadow: var(--shadow-sm);
-  margin-top: 1.5rem;
-}
-
-.calendar-legend h3 {
-  margin: 0 0 0.75rem 0;
-  font-size: 1rem;
-  color: var(--text-heading);
-}
-
-.legend-items {
+.toast-title {
+  font-weight: 600;
   display: flex;
   flex-wrap: wrap;
-  gap: 1.5rem;
+  align-items: baseline;
+  column-gap: var(--space-3);
 }
 
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.9rem;
+.toast-meta {
+  font-weight: 400;
+  opacity: 0.85;
 }
 
-.legend-indicator {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: bold;
-  color: var(--text-inverse);
+.toast-detail {
+  margin-top: 0.125rem;
+  opacity: 0.9;
+}
+
+.toast-action {
   flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: inherit;
+  border-radius: var(--radius-sm);
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.legend-indicator.vacation {
-  background-color: var(--calendar-vacation);
+.toast-action:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
 
-.legend-indicator.holiday {
-  background-color: var(--calendar-holiday);
+.toast-action kbd {
+  font-family: inherit;
+  font-size: 0.6875rem;
+  opacity: 0.7;
+  margin-left: var(--space-1);
 }
 
-.legend-indicator.rdo {
-  background-color: var(--calendar-rdo);
-}
-
-.legend-indicator.personal-day {
-  background-color: var(--calendar-personal);
-}
-
-.legend-box {
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--border-tertiary);
+.toast-close {
   flex-shrink: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 var(--space-1);
 }
 
-.legend-box.weekend {
-  background-color: var(--calendar-weekend-bg);
+.selection-toast {
+  background: #065f46;
+  color: #ffffff;
 }
 
-.legend-box.balance-positive {
-  background-color: var(--balance-positive-bg);
-  border-color: var(--success-light);
+.selection-toast.is-invalid,
+.error-toast {
+  background: #991b1b;
+  color: #ffffff;
 }
 
-.legend-label {
-  color: var(--text-secondary);
+.undo-toast {
+  background: #1e293b;
+  color: #ffffff;
 }
 
-/* Mobile Responsive Design */
-@media (max-width: 768px) {
-  .calendar-view {
-    padding: 1rem;
+:root.dark .undo-toast {
+  background: #334155;
+}
+
+/* ==========================================================================
+   Responsive
+   ========================================================================== */
+
+@media (max-width: 1100px) {
+  .month-grid--6,
+  .month-grid--12 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .calendar-header-controls {
+  .calendar-legend .legend-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .calendar-card {
+    padding: var(--space-3);
+  }
+
+  .calendar-toolbar {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .view-toggle-buttons {
-    width: 100%;
+  .calendar-toolbar-nav {
+    justify-content: space-between;
   }
 
-  .view-toggle-button {
+  .calendar-range-label {
     flex: 1;
-    text-align: center;
+    min-width: 0;
+    font-size: 1rem;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .jump-to-today-button {
-    width: 100%;
+  .calendar-range-label .range-long {
+    display: none;
   }
 
-  .two-month-grid {
+  .calendar-range-label .range-short {
+    display: inline;
+  }
+
+  .calendar-toolbar .segmented {
+    align-self: stretch;
+  }
+
+  .calendar-toolbar .segmented button {
+    flex: 1;
+  }
+
+  .calendar-legend {
+    gap: var(--space-2) var(--space-4);
+    font-size: 0.75rem;
+  }
+
+  .month-grid--2,
+  .month-grid--6,
+  .month-grid--12 {
     grid-template-columns: 1fr;
-    gap: 1rem;
   }
 
-  .two-month-calendar-header {
-    font-size: 0.95rem;
-    padding: 0.5rem;
-  }
-
-  .six-month-grid,
-  .twelve-month-grid {
-    grid-template-columns: 1fr !important;
-    gap: 1rem;
-  }
-
-  .six-month-calendar-header,
-  .twelve-month-calendar-header {
-    font-size: 0.9rem;
-    padding: 0.5rem;
-  }
-
-  .react-calendar--doubleView .react-calendar__viewContainer {
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .react-calendar__tile {
+  .react-calendar .react-calendar__tile {
     height: 60px;
-    font-size: 0.8rem;
+    padding: 4px;
+  }
+
+  .tile-label {
+    top: 28px;
+    left: 5px;
+    font-size: 0.625rem;
   }
 
   .balance-display {
-    font-size: 9px;
-    padding: 1px 3px;
+    right: 2px;
+    bottom: 3px;
+    padding: 0 4px;
+    font-size: 0.625rem;
   }
 
-  .indicator {
-    width: 14px;
-    height: 14px;
-    font-size: 8px;
+  .month-grid--6 .react-calendar .react-calendar__tile,
+  .month-grid--12 .react-calendar .react-calendar__tile {
+    height: 46px;
   }
 
-  .modal-content {
-    padding: 1.5rem;
+  .modal-date-row {
+    grid-template-columns: 1fr;
   }
 
-  .legend-items {
-    gap: 1rem;
+  .toast-stack {
+    bottom: 0.75rem;
   }
 
-  .legend-item {
-    font-size: 0.85rem;
+  .toast-action kbd {
+    display: none;
   }
-}
-
-/* Tablet and Medium Desktop */
-@media (min-width: 769px) and (max-width: 1600px) {
-  .six-month-grid,
-  .twelve-month-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
-  }
-
-  .react-calendar__tile {
-    height: 70px;
-  }
-}
-
-/* Accessibility */
-.react-calendar__tile:focus {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-button:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-/* Wrapper to ensure tile content fills the tile */
-.calendar-tile-wrapper {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-}
-
-/* Twelve Month Grid Layout - similar to Six Month */
-.twelve-month-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.5rem;
-  margin-top: 1rem;
-}
-
-.twelve-month-calendar {
-  background: var(--bg-secondary);
-  border-radius: 4px;
-  border: 1px solid var(--border-primary);
-}
-
-.twelve-month-calendar-header {
-  text-align: center;
-  font-weight: 600;
-  font-size: 1.1rem;
-  padding: 0.75rem 1rem;
-  background-color: var(--bg-hover);
-  border-bottom: 1px solid var(--border-primary);
-  color: var(--text-heading);
-  border-radius: 4px 4px 0 0;
-}
-
-.twelve-month-calendar .react-calendar {
-  width: 100%;
-  border: none;
-}
-
-.twelve-month-calendar .react-calendar__tile {
-  height: 60px;
-  font-size: 0.75rem;
-  padding: 2px;
-}
-
-.twelve-month-calendar .balance-display {
-  font-size: 9px;
-  padding: 1px 2px;
-}
-
-.twelve-month-calendar .indicator {
-  width: 12px;
-  height: 12px;
-  font-size: 7px;
 }

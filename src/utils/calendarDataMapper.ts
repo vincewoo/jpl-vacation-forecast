@@ -32,12 +32,16 @@ export const mapWeeklyBalancesToDays = (
   const holidayMap = new Map<number, Holiday>();
   holidays.forEach(h => holidayMap.set(parseDateToInteger(h.date), h));
 
+  // Weeks run Monday–Sunday, but the calendar grid is Sunday-first. Every
+  // workday of a week (Mon–Fri) falls in the grid row that starts the day
+  // before, so the week's balance is final by Saturday: show it on the
+  // Saturday tile, at the end of the row it belongs to. Key by the Saturday
+  // (week end minus one day).
   const weeklyBalanceMap = new Map<number, WeeklyBalance>();
   weeklyBalances.forEach(wb => {
-    // We map by week end date string as that's what's queried for Sundays
-    // wb.weekEndDate is YYYY-MM-DD
-    const key = parseDateToInteger(wb.weekEndDate);
-    weeklyBalanceMap.set(key, wb);
+    const saturday = parseDate(wb.weekEndDate);
+    saturday.setDate(saturday.getDate() - 1);
+    weeklyBalanceMap.set(dateToInteger(saturday), wb);
   });
 
   // Optimize vacation ranges
@@ -96,13 +100,17 @@ export const mapWeeklyBalancesToDays = (
       types.push(DayType.PLANNED_VACATION);
     }
 
-    // Get balance and accrual rate if Sunday (end of week)
+    // Get balance and accrual rate on Saturday (end of the grid row; see above)
     let balance: number | undefined;
     let accrualRate: number | undefined;
-    if (date.getDay() === 0) { // Sunday
+    let balanceWeekStartDate: string | undefined;
+    let balanceWeekEndDate: string | undefined;
+    if (date.getDay() === 6) { // Saturday
       const weekBalance = weeklyBalanceMap.get(dateKey);
       balance = weekBalance?.endingBalance;
       accrualRate = weekBalance?.accrued;
+      balanceWeekStartDate = weekBalance?.weekStartDate;
+      balanceWeekEndDate = weekBalance?.weekEndDate;
     }
 
     dayMap.set(dateKey, {
@@ -112,8 +120,11 @@ export const mapWeeklyBalancesToDays = (
       vacationHours: vacation ? vacation.totalHours : undefined,
       balance,
       accrualRate,
+      balanceWeekStartDate,
+      balanceWeekEndDate,
       isInVacation: !!vacation,
       vacationId: vacation?.original.id,
+      vacationDescription: vacation?.original.description,
       isHoliday: !!holiday,
       holidayName: holiday?.name,
       isRDO: isRDODay,

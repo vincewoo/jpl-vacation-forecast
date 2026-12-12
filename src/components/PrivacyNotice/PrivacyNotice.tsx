@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LockIcon } from '../Icons/Icons';
 import './PrivacyNotice.css';
 
 interface PrivacyNoticeProps {
@@ -22,7 +23,7 @@ const PrivacyNotice: React.FC<PrivacyNoticeProps> = ({ context }) => {
             <li><strong>Optional Cloud Sync:</strong> You can optionally enable cloud sync via your Google account to access your data across devices.</li>
             <li><strong>No Third-Party Access:</strong> We don't use analytics, tracking, or share your data with any third parties.</li>
             <li><strong>Data Collected:</strong> JPL start date, current vacation balance, planned vacations, and work schedule preferences.</li>
-            <li><strong>Your Control:</strong> You can reset or delete all your data at any time using the reset button in the app.</li>
+            <li><strong>Your Control:</strong> You can reset your profile at any time from the ⋮ menu in the app.</li>
           </ul>
         )
       };
@@ -48,7 +49,7 @@ const PrivacyNotice: React.FC<PrivacyNoticeProps> = ({ context }) => {
   return (
     <div className="privacy-notice">
       <div className="privacy-summary">
-        <span className="privacy-icon">🔒</span>
+        <LockIcon className="icon privacy-icon" />
         <span className="privacy-text">{content.summary}</span>
         <button
           onClick={toggleExpanded}
@@ -56,7 +57,7 @@ const PrivacyNotice: React.FC<PrivacyNoticeProps> = ({ context }) => {
           aria-expanded={isExpanded}
           aria-label={isExpanded ? 'Hide privacy details' : 'Show privacy details'}
         >
-          {isExpanded ? 'Show Less' : 'Learn More'}
+          {isExpanded ? 'Show less' : 'Learn more'}
         </button>
       </div>
       {isExpanded && (

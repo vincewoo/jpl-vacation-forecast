@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import PrivacyNotice from '../PrivacyNotice/PrivacyNotice';
 import { logError } from '../../utils/logger';
+import { AppMark, CloudIcon, UserPlusIcon } from '../Icons/Icons';
 import './WelcomeScreen.css';
 
 interface WelcomeScreenProps {
@@ -27,19 +28,25 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onNewUser }) => {
   return (
     <div className="welcome-screen">
       <div className="welcome-content">
-        <h2>Welcome to JPL Vacation Forecast</h2>
-        <p className="welcome-subtitle">Track your vacation balance and plan your time off</p>
+        <div className="welcome-hero">
+          <AppMark size={56} />
+          <h2>Plan your time off with confidence</h2>
+          <p className="welcome-subtitle">
+            See your JPL vacation balance week by week, try out trips before you book them, and find
+            the days that stretch your hours the furthest.
+          </p>
+        </div>
 
-        <PrivacyNotice context="welcome" />
-
-        <div className="user-choice-container">
-          <div className="choice-card">
-            <div className="choice-icon">🆕</div>
-            <h3>New User</h3>
-            <p>Set up your vacation tracking profile</p>
+        <div className={`user-choice-container ${isFirebaseAvailable ? '' : 'single'}`}>
+          <div className="choice-card card">
+            <span className="choice-icon" aria-hidden="true">
+              <UserPlusIcon />
+            </span>
+            <h3>New here</h3>
+            <p>Set up your profile in about a minute: start date, current balance and work schedule.</p>
             <button
               onClick={onNewUser}
-              className="choice-button primary-button"
+              className="btn btn-primary btn-lg btn-block"
               disabled={signingIn}
             >
               Get Started
@@ -47,31 +54,35 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onNewUser }) => {
           </div>
 
           {isFirebaseAvailable && (
-            <div className="choice-card">
-              <div className="choice-icon">☁️</div>
-              <h3>Existing User</h3>
-              <p>Sign in to sync your data across devices</p>
+            <div className="choice-card card">
+              <span className="choice-icon secondary" aria-hidden="true">
+                <CloudIcon />
+              </span>
+              <h3>Already set up</h3>
+              <p>Sign in to load your saved profile and vacations from another device.</p>
               <button
                 onClick={handleExistingUser}
-                className="choice-button secondary-button"
+                className="btn btn-secondary btn-lg btn-block"
                 disabled={loading || signingIn}
               >
-                {signingIn ? 'Signing in...' : 'Sign in with Google'}
+                {signingIn ? 'Signing in…' : 'Sign in with Google'}
               </button>
             </div>
           )}
         </div>
 
         {error && (
-          <div className="error-message">
+          <div className="alert alert-error" role="alert">
             {error}
           </div>
         )}
 
+        <PrivacyNotice context="welcome" />
+
         {!isFirebaseAvailable && (
-          <div className="info-message">
-            Cloud sync is not available. You can still use the app with local storage only.
-          </div>
+          <p className="welcome-footnote">
+            Cloud sync isn't available here, so your data stays in this browser only.
+          </p>
         )}
       </div>
     </div>

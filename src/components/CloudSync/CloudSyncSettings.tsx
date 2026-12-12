@@ -1,5 +1,6 @@
 import { useAuth } from '../../hooks/useAuth';
 import PrivacyNotice from '../PrivacyNotice/PrivacyNotice';
+import { CloseIcon, CloudIcon } from '../Icons/Icons';
 import './CloudSyncSettings.css';
 
 interface CloudSyncSettingsProps {
@@ -27,14 +28,14 @@ export function CloudSyncSettings({ isOpen = true, onClose }: CloudSyncSettingsP
   if (loading) {
     return (
       <div
-        className="cloud-sync-settings loading"
+        className="cloud-sync-settings card loading"
         aria-busy="true"
         aria-live="polite"
         role="status"
       >
         {onClose && (
-          <button onClick={onClose} className="close-button" aria-label="Close">
-            ✕
+          <button onClick={onClose} className="icon-btn icon-btn-sm close-button" aria-label="Close">
+            <CloseIcon />
           </button>
         )}
         <div className="spinner"></div>
@@ -46,14 +47,14 @@ export function CloudSyncSettings({ isOpen = true, onClose }: CloudSyncSettingsP
   if (user) {
     // User is signed in - show sync status
     return (
-      <div className="cloud-sync-settings signed-in">
+      <div className="cloud-sync-settings card signed-in">
         {onClose && (
-          <button onClick={onClose} className="close-button" aria-label="Close">
-            ✕
+          <button onClick={onClose} className="icon-btn icon-btn-sm close-button" aria-label="Close">
+            <CloseIcon />
           </button>
         )}
         <div className="sync-status">
-          <div className="sync-icon">☁️</div>
+          <span className="sync-icon" aria-hidden="true"><CloudIcon /></span>
           <div className="sync-info">
             <div className="sync-title">Cloud Sync Enabled</div>
             <div className="sync-email">{user.email}</div>
@@ -63,24 +64,24 @@ export function CloudSyncSettings({ isOpen = true, onClose }: CloudSyncSettingsP
           </div>
         </div>
         <PrivacyNotice context="cloudsync" />
-        <button onClick={signOut} className="sign-out-button">
+        <button onClick={signOut} className="btn btn-secondary sign-out-button">
           Disable Cloud Sync
         </button>
-        {error && <div className="error-message">{error}</div>}
+        {error && <div className="alert alert-error">{error}</div>}
       </div>
     );
   }
 
   // User is not signed in - show enable button
   return (
-    <div className="cloud-sync-settings signed-out">
+    <div className="cloud-sync-settings card signed-out">
       {onClose && (
-        <button onClick={onClose} className="close-button" aria-label="Close">
-          ✕
+        <button onClick={onClose} className="icon-btn icon-btn-sm close-button" aria-label="Close">
+          <CloseIcon />
         </button>
       )}
       <div className="sync-promo">
-        <div className="sync-icon">☁️</div>
+        <span className="sync-icon" aria-hidden="true"><CloudIcon /></span>
         <div className="sync-info">
           <div className="sync-title">Enable Cloud Sync</div>
           <div className="sync-description">
@@ -89,10 +90,10 @@ export function CloudSyncSettings({ isOpen = true, onClose }: CloudSyncSettingsP
         </div>
       </div>
       <PrivacyNotice context="cloudsync" />
-      <button onClick={signInWithGoogle} className="sign-in-button">
+      <button onClick={signInWithGoogle} className="btn btn-primary sign-in-button">
         Sign in with Google
       </button>
-      {error && <div className="error-message">{error}</div>}
+      {error && <div className="alert alert-error">{error}</div>}
     </div>
   );
 }
