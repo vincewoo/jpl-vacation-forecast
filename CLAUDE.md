@@ -294,6 +294,11 @@ export const parseDate = (dateStr: string): Date => {
 - Falls back gracefully if Firebase not configured
 - Data remains in localStorage even with cloud sync enabled
 
+**Lazy-loaded SDK**: All Firebase imports live in [src/config/firebaseClient.ts](src/config/firebaseClient.ts), which is only loaded through `loadFirebase()` (dynamic import) in [src/config/firebase.ts](src/config/firebase.ts). Never import `firebase/*` elsewhere except as `import type`, or the SDK (~450 KB) goes back into the main bundle.
+- At startup the SDK loads only if `mayHaveCloudSession()`: the `jpl-vacation-cloud-session` localStorage flag (`'1'` signed in, `'0'` known signed out), or, when the flag is missing (sessions from before it existed), Firebase Auth's `firebaseLocalStorageDb` IndexedDB database
+- Sign-in buttons call `prefetchFirebase` on pointer enter/down and focus, and the welcome screen prefetches after 1.5 s, so `signInWithPopup` still runs inside the click's user activation (browsers block late popups). `auth/popup-blocked` asks the user to click again
+- `useAuth` is backed by one module-level store (`useSyncExternalStore`), so the auth listener and the initial sync run once no matter how many components call it. The listener does the initial sync (pull from cloud, then push keys the cloud lacks, newest copy wins); `signInWithGoogle` only opens the popup
+
 **User Flow** (commit dc89755):
 - **WelcomeScreen**: New users choose "Get Started" or existing users "Sign in with Google"
 - **LoadingScreen**: Shows during authentication and initial sync

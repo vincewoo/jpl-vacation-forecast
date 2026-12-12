@@ -1,4 +1,5 @@
 import { useAuth } from '../../hooks/useAuth';
+import { prefetchFirebase } from '../../config/firebase';
 import PrivacyNotice from '../PrivacyNotice/PrivacyNotice';
 import { CloseIcon, CloudIcon } from '../Icons/Icons';
 import './CloudSyncSettings.css';
@@ -90,7 +91,14 @@ export function CloudSyncSettings({ isOpen = true, onClose }: CloudSyncSettingsP
         </div>
       </div>
       <PrivacyNotice context="cloudsync" />
-      <button onClick={signInWithGoogle} className="btn btn-primary sign-in-button">
+      <button
+        onClick={signInWithGoogle}
+        // Fetch the SDK as the user heads for the button, so the popup opens on click
+        onPointerEnter={prefetchFirebase}
+        onPointerDown={prefetchFirebase}
+        onFocus={prefetchFirebase}
+        className="btn btn-primary sign-in-button"
+      >
         Sign in with Google
       </button>
       {error && <div className="alert alert-error">{error}</div>}
