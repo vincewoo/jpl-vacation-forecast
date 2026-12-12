@@ -1,0 +1,150 @@
+.placeholder-trips {
+  padding: var(--space-5);
+}
+
+.placeholder-trips-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.placeholder-trips-header h3 {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  color: var(--text-heading);
+}
+
+.placeholder-trips-intro {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.placeholder-trips-header .btn {
+  flex-shrink: 0;
+}
+
+.placeholder-rows {
+  list-style: none;
+  margin-top: var(--space-2);
+}
+
+.placeholder-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border-light);
+}
+
+.placeholder-row:first-child {
+  border-top: none;
+}
+
+/* Dashed bar: held time, not booked dates */
+.placeholder-row-bar {
+  align-self: stretch;
+  width: 3px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--calendar-vacation) 0 5px,
+    transparent 5px 9px
+  );
+}
+
+.placeholder-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.placeholder-row-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.placeholder-row-window {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.placeholder-row-meta {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.placeholder-chip.passed {
+  padding: 0.0625rem 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.placeholder-row.is-passed .placeholder-row-name,
+.placeholder-row.is-passed .placeholder-row-window {
+  color: var(--text-tertiary);
+}
+
+.placeholder-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Dialog */
+.placeholder-dialog {
+  max-width: 460px;
+}
+
+.placeholder-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.placeholder-form .confirm-dialog-actions {
+  margin-top: var(--space-2);
+}
+
+.placeholder-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.placeholder-form-note {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 560px) {
+  .placeholder-row {
+    flex-wrap: wrap;
+  }
+
+  .placeholder-row-text {
+    flex-basis: calc(100% - 3px - var(--space-3) - 5rem);
+  }
+
+  .placeholder-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 480px) {
+  .placeholder-form-row {
+    grid-template-columns: 1fr;
+  }
+}

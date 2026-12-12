@@ -10,6 +10,7 @@ import {
   DayType,
   CalendarDayInfo,
   VacationPreview,
+  PlaceholderTrip,
 } from '../../types';
 import { formatDate, parseDate, dateToInteger } from '../../utils/dateUtils';
 import { mapWeeklyBalancesToDays } from '../../utils/calendarDataMapper';
@@ -20,6 +21,9 @@ import VacationListByYear from './VacationListByYear';
 import CalendarLegend from './CalendarLegend';
 import { ChevronLeftIcon, ChevronRightIcon } from '../Icons/Icons';
 import VacationRecommender from '../VacationRecommender/VacationRecommender';
+import TripFinder from '../TripFinder/TripFinder';
+import PlaceholderTrips from '../PlaceholderTrips/PlaceholderTrips';
+import { TripOption } from '../../utils/tripFinder';
 import { VacationRecommendation } from '../../utils/vacationRecommender';
 
 interface CalendarViewProps {
@@ -31,7 +35,11 @@ interface CalendarViewProps {
   onUpdateVacation: (id: string, updates: Partial<PlannedVacation>) => void;
   onDeleteVacation: (id: string) => void;
   onRestoreVacation: (vacation: PlannedVacation) => void;
-  canAffordVacation: (vacation: Omit<PlannedVacation, 'id'> & { id?: string }, excludeVacationId?: string) => {
+  canAffordVacation: (
+    vacation: Omit<PlannedVacation, 'id'> & { id?: string },
+    excludeVacationId?: string,
+    excludePlaceholderId?: string
+  ) => {
     canAfford: boolean;
     projectedBalance: number;
   };
@@ -40,6 +48,13 @@ interface CalendarViewProps {
   jumpTo?: CalendarJump | null;
   /** Active what-if plan; switching plans drops the Undo toast and any selection in progress */
   planId?: string;
+  /** Flexible trips (held hours without dates) and the end of the forecast, for the trip finder */
+  placeholders?: PlaceholderTrip[];
+  forecastEnd?: Date;
+  onAddPlaceholder?: (trip: Omit<PlaceholderTrip, 'id'>) => void;
+  onUpdatePlaceholder?: (id: string, trip: Omit<PlaceholderTrip, 'id'>) => void;
+  onDeletePlaceholder?: (id: string) => void;
+  previewPlaceholder?: React.ComponentProps<typeof PlaceholderTrips>['previewPlaceholder'];
 }
 
 export interface CalendarJump {
@@ -262,6 +277,12 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   previewVacation,
   jumpTo,
   planId,
+  placeholders = [],
+  forecastEnd,
+  onAddPlaceholder,
+  onUpdatePlaceholder,
+  onDeletePlaceholder,
+  previewPlaceholder,
 }) => {
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('idle');
   const [startDate, setStartDate] = useState<Date | null>(null);
@@ -506,8 +527,14 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Booking a flexible trip in the trip finder (by id, so edits show up)
+  const [bookingId, setBookingId] = useState<string | null>(null);
+  const booking = bookingId ? placeholders.find((p) => p.id === bookingId) ?? null : null;
+  const tripFinderRef = useRef<HTMLElement>(null);
+
   // An Undo or a half-made selection belongs to the plan it started in
   useEffect(() => {
+    setBookingId(null);
     setRecentlyDeleted(null);
     setSelectionMode('idle');
     setStartDate(null);
@@ -588,6 +615,41 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
     // Jump to the vacation date on the calendar
     setActiveStartDate(parseDate(recommendation.startDate));
+  };
+
+  const handleFindDates = (trip: PlaceholderTrip) => {
+    setBookingId(trip.id);
+    tripFinderRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  };
+
+  // Add a trip from the trip finder; booking a flexible trip replaces it
+  const handleAddTrip = (option: TripOption, bookingTrip: PlaceholderTrip | null) => {
+    const { canAfford, projectedBalance } = canAffordVacation(
+      { startDate: option.startDate, endDate: option.endDate },
+      undefined,
+      bookingTrip?.id
+    );
+    if (!canAfford) {
+      setError(`Insufficient balance. The projected balance would drop to ${projectedBalance.toFixed(2)}h`);
+      return;
+    }
+    onAddVacation({
+      startDate: option.startDate,
+      endDate: option.endDate,
+      ...(bookingTrip?.description ? { description: bookingTrip.description } : {}),
+    });
+    if (bookingTrip) {
+      onDeletePlaceholder?.(bookingTrip.id);
+      setBookingId(null);
+    }
+    setActiveStartDate(parseDate(option.startDate));
+    calendarCardRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    });
   };
 
   const monthCount = viewMode === '12-month' ? 12 : viewMode === '6-month' ? 6 : 2;
@@ -724,6 +786,21 @@ const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       </div>
 
+      {forecastEnd && (
+        <TripFinder
+          ref={tripFinderRef}
+          userProfile={userProfile}
+          holidays={holidays}
+          plannedVacations={plannedVacations}
+          placeholders={placeholders}
+          weeklyBalances={weeklyBalances}
+          forecastEnd={forecastEnd}
+          booking={booking}
+          onCancelBooking={() => setBookingId(null)}
+          onAddTrip={handleAddTrip}
+        />
+      )}
+
       <VacationRecommender
         userProfile={userProfile}
         holidays={holidays}
@@ -747,6 +824,21 @@ const CalendarView: React.FC<CalendarViewProps> = ({
         canAffordVacation={canAffordVacation}
         previewVacation={previewVacation}
       />
+
+      {onAddPlaceholder && onUpdatePlaceholder && onDeletePlaceholder && previewPlaceholder && (
+        <PlaceholderTrips
+          placeholders={placeholders}
+          balanceAsOfDate={userProfile.balanceAsOfDate}
+          onAdd={onAddPlaceholder}
+          onUpdate={onUpdatePlaceholder}
+          onDelete={(id) => {
+            if (id === bookingId) setBookingId(null);
+            onDeletePlaceholder(id);
+          }}
+          onFindDates={handleFindDates}
+          previewPlaceholder={previewPlaceholder}
+        />
+      )}
 
       <VacationListByYear
         vacations={plannedVacations}

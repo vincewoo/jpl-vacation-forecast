@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Holiday, PlannedVacation, UserProfile, WeeklyBalance } from '../../types';
+import { Holiday, PlaceholderTrip, PlannedVacation, UserProfile, WeeklyBalance } from '../../types';
 import { formatDate, parseDate } from '../../utils/dateUtils';
 import {
   calculateProjectedBalance,
@@ -15,6 +15,7 @@ interface BalanceSummaryProps {
   weeklyBalances: WeeklyBalance[];
   plannedVacations: PlannedVacation[];
   holidays: Holiday[];
+  placeholders?: PlaceholderTrip[];
   onUpdateBalance?: () => void;
   onShowInCalendar?: (date: Date, highlightWeek: boolean) => void;
 }
@@ -39,6 +40,7 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
   weeklyBalances,
   plannedVacations,
   holidays,
+  placeholders = [],
   onUpdateBalance,
   onShowInCalendar,
 }) => {
@@ -50,7 +52,7 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
     // Forecast starts at the balance date; before that, "today" is the starting balance
     const from = today > balanceAsOf ? today : balanceAsOf;
 
-    const balanceToday = calculateProjectedBalance(userProfile, today, plannedVacations, holidays);
+    const balanceToday = calculateProjectedBalance(userProfile, today, plannedVacations, holidays, placeholders);
 
     // Net vacation hours scheduled between `from` and `to` (inclusive)
     const plannedHoursUntil = (to: Date): number =>
@@ -64,6 +66,12 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
         // The Personal Day credit applies from the vacation's first days
         if (v.personalDayUsed && vStart >= from) hours = Math.max(0, hours - 8);
         return sum + hours;
+      }, 0) +
+      // Hours held for flexible trips, on the day the forecast takes them
+      placeholders.reduce((sum, p) => {
+        const windowStart = parseDate(p.windowStart);
+        const heldOn = windowStart > balanceAsOf ? windowStart : balanceAsOf;
+        return heldOn >= from && heldOn <= to && heldOn <= parseDate(p.windowEnd) ? sum + p.hours : sum;
       }, 0);
 
     const thisYear = today.getFullYear();
@@ -71,7 +79,7 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
       const dec31 = new Date(year, 11, 31);
       return {
         year,
-        balance: calculateProjectedBalance(userProfile, dec31, plannedVacations, holidays),
+        balance: calculateProjectedBalance(userProfile, dec31, plannedVacations, holidays, placeholders),
         plannedHours: plannedHoursUntil(dec31),
       };
     });
@@ -91,7 +99,7 @@ const BalanceSummary: React.FC<BalanceSummaryProps> = ({
     const daysSinceBalance = Math.round((today.getTime() - balanceAsOf.getTime()) / 86_400_000);
 
     return { today, balanceToday, yearEnds, lowest, capLosses, daysSinceBalance };
-  }, [userProfile, weeklyBalances, plannedVacations, holidays]);
+  }, [userProfile, weeklyBalances, plannedVacations, holidays, placeholders]);
 
   const { today, balanceToday, yearEnds, lowest, capLosses, daysSinceBalance } = summary;
   const balanceAsOf = parseDate(userProfile.balanceAsOfDate);

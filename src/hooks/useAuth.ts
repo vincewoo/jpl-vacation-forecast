@@ -24,6 +24,7 @@ const STORAGE_KEYS = [
   'jpl-vacation-user-profile',
   'jpl-vacation-planned-vacations',
   'jpl-vacation-plans',
+  'jpl-vacation-placeholders',
   'theme',
   'jpl-vacation-calendar-view-mode',
 ];

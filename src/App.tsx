@@ -31,12 +31,18 @@ const App: React.FC = () => {
     deletePlannedVacation,
     restorePlannedVacation,
     replacePlannedVacations,
+    placeholders,
+    addPlaceholder,
+    updatePlaceholder,
+    deletePlaceholder,
+    replacePlaceholders,
     holidays,
     setHolidays,
     weeklyBalances,
     forecastPeriod,
     canAffordVacation,
     previewVacation,
+    previewPlaceholder,
   } = useVacationCalculator();
 
   // What-if plans: the active plan's vacations are `plannedVacations`
@@ -52,6 +58,8 @@ const App: React.FC = () => {
   } = useVacationPlans({
     plannedVacations,
     replacePlannedVacations,
+    placeholders,
+    replacePlaceholders,
     userProfile,
     holidays,
     forecastPeriod,
@@ -225,6 +233,7 @@ const App: React.FC = () => {
             weeklyBalances={weeklyBalances}
             plannedVacations={plannedVacations}
             holidays={holidays}
+            placeholders={placeholders}
             onUpdateBalance={() => setShowUpdateBalance(true)}
             onShowInCalendar={showInCalendar}
           />
@@ -256,6 +265,12 @@ const App: React.FC = () => {
             previewVacation={previewVacation}
             jumpTo={calendarJump}
             planId={activePlan.id}
+            placeholders={placeholders}
+            forecastEnd={forecastPeriod.endDate}
+            onAddPlaceholder={addPlaceholder}
+            onUpdatePlaceholder={(id, trip) => updatePlaceholder(id, { ...trip, description: trip.description })}
+            onDeletePlaceholder={deletePlaceholder}
+            previewPlaceholder={previewPlaceholder}
           />
         </div>
       );

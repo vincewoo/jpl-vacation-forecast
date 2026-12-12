@@ -1,4 +1,4 @@
-import { UserProfile, PlannedVacation, Holiday, ScheduleType, VacationPlansState } from '../types';
+import { UserProfile, PlannedVacation, Holiday, ScheduleType, VacationPlansState, PlaceholderTrip } from '../types';
 
 export const MAX_DESCRIPTION_LENGTH = 500;
 export const MAX_VACATION_BALANCE = 2000;
@@ -65,6 +65,29 @@ export const isValidPlannedVacationArray = (data: unknown): data is PlannedVacat
   return data.every(isValidPlannedVacation);
 };
 
+export const MAX_PLACEHOLDER_DAYS = 90;
+export const MAX_PLACEHOLDER_HOURS = 320;
+
+/** Type guard for PlaceholderTrip */
+export const isValidPlaceholderTrip = (data: unknown): data is PlaceholderTrip => {
+  if (!isRecord(data)) return false;
+  if (!isShortString(data.id, MAX_ID_LENGTH)) return false;
+  if (!isShortString(data.windowStart, MAX_DATE_LENGTH)) return false;
+  if (!isShortString(data.windowEnd, MAX_DATE_LENGTH)) return false;
+  if (data.windowStart > data.windowEnd) return false;
+  if (typeof data.days !== 'number' || !Number.isInteger(data.days) || data.days < 1 || data.days > MAX_PLACEHOLDER_DAYS) {
+    return false;
+  }
+  if (typeof data.hours !== 'number' || !Number.isFinite(data.hours) || data.hours < 0 || data.hours > MAX_PLACEHOLDER_HOURS) {
+    return false;
+  }
+  if (data.description !== undefined && !isShortString(data.description, MAX_DESCRIPTION_LENGTH)) return false;
+  return true;
+};
+
+export const isValidPlaceholderTripArray = (data: unknown): data is PlaceholderTrip[] =>
+  Array.isArray(data) && data.every(isValidPlaceholderTrip);
+
 /**
  * Type guard for Holiday
  */
@@ -102,7 +125,8 @@ export const isValidPlansState = (data: unknown): data is VacationPlansState => 
       isRecord(plan) &&
       isShortString(plan.id, MAX_ID_LENGTH) &&
       isShortString(plan.name, MAX_PLAN_NAME_LENGTH) &&
-      isValidPlannedVacationArray(plan.vacations)
+      isValidPlannedVacationArray(plan.vacations) &&
+      (plan.placeholders === undefined || isValidPlaceholderTripArray(plan.placeholders))
   );
   return validPlans && plans.some((plan: UnknownRecord) => plan.id === data.activePlanId);
 };

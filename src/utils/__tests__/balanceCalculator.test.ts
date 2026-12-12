@@ -367,3 +367,43 @@ describe('calculateAnnualSummary', () => {
     expect(summary.totalHolidayHours).toBe(16);
   });
 });
+
+describe('placeholder trips', () => {
+  const start = new Date(2026, 0, 5);
+  const end = new Date(2026, 11, 31);
+  const held = (placeholders: import('../../types').PlaceholderTrip[], profile = baseProfile) =>
+    calculateWeeklyBalances(profile, start, end, [], [], undefined, placeholders);
+  const trip = { id: 'p', windowStart: '2026-07-01', windowEnd: '2026-08-31', days: 7, hours: 40 };
+
+  it('holds the hours in the week the window starts', () => {
+    const without = held([]);
+    const withTrip = held([trip]);
+    const i = withTrip.findIndex((w) => w.held > 0);
+    expect(withTrip[i]!.weekStartDate).toBe('2026-06-29'); // Mon of the week with Jul 1
+    expect(withTrip[i]!.held).toBe(40);
+    expect(withTrip[i]!.heldTrips).toEqual([trip]);
+    expect(withTrip[i]!.used).toBe(0);
+    expect(withTrip[i - 1]!.endingBalance).toBeCloseTo(without[i - 1]!.endingBalance, 9);
+    expect(withTrip[i]!.endingBalance).toBeCloseTo(without[i]!.endingBalance - 40, 9);
+    expect(withTrip.filter((w) => w.held > 0)).toHaveLength(1);
+  });
+
+  it('holds a window that has already started at the balance date, and ignores one that has ended', () => {
+    const profile = { ...baseProfile, balanceAsOfDate: '2026-07-13' };
+    const startedEarlier = held([{ ...trip, windowStart: '2026-06-01' }], profile);
+    expect(startedEarlier.find((w) => w.held > 0)!.weekStartDate).toBe('2026-07-13');
+    const ended = held([{ ...trip, windowStart: '2026-05-01', windowEnd: '2026-06-30' }], profile);
+    expect(ended.some((w) => w.held > 0)).toBe(false);
+  });
+
+  it('counts in projections only once the hold date is reached', () => {
+    expect(calculateProjectedBalance(baseProfile, new Date(2026, 6, 1), [], [], [trip])).toBeCloseTo(
+      calculateProjectedBalance(baseProfile, new Date(2026, 6, 1), [], []) - 40,
+      9
+    );
+    expect(calculateProjectedBalance(baseProfile, new Date(2026, 5, 30), [], [], [trip])).toBeCloseTo(
+      calculateProjectedBalance(baseProfile, new Date(2026, 5, 30), [], []),
+      9
+    );
+  });
+});

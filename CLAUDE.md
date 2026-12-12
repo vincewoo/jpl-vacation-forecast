@@ -13,6 +13,8 @@ The application follows a hierarchical component structure:
 - **VacationPlanner**: Vacation entry management (list view)
 - **CalendarView**: Visual calendar interface for vacation planning
 - **VacationRecommender**: AI-powered vacation opportunity finder with composite scoring
+- **TripFinder**: "How much can I take?" card under the calendar: the longest trip from a date, or the earliest date for an N-day trip; also books flexible trips
+- **PlaceholderTrips**: "Flexible trips" card: hours held for a trip sometime in a date range, without fixed dates
 - **PlanSwitcher**: "what-if" plan picker above the summary (switch, duplicate, new empty, rename, delete; up to 3 plans)
 - **BalanceSummary**: Headline numbers above the calendar (balance today, end of this/next year, lowest point in the next 2 years) plus the "Use it or lose it" cap planner
 - **UpdateBalanceDialog**: Enter a new balance and as-of date (from a paystub) without redoing setup; shows drift from the forecast
@@ -218,6 +220,26 @@ export const parseDate = (dateStr: string): Date => {
 - Loaded with `React.lazy` from App.tsx; `.balance-chart-placeholder` in App.css reserves its height while it loads
 - **Jump to calendar**: clicking a week calls `onShowInCalendar(saturday, true)`; App turns it into a `CalendarJump` (`{date, highlightWeek, key}`) passed to `CalendarView` as `jumpTo`. The calendar shows that month first, scrolls its card into view (`scroll-margin-top` clears the sticky header) and flashes the Sun–Sat row via `jump-week` tile classes for 3 seconds. Month names in the table view jump to the month without a flash. On touch screens (`pointer: coarse`) the tooltip uses `trigger="click"` and the first tap only shows it; tapping the same week again jumps
 
+## Flexible Trips (Placeholders)
+
+**Decision**: A placeholder trip (`PlaceholderTrip`: window start/end, days off, hours) holds hours in the forecast without dates ([src/components/PlaceholderTrips/](src/components/PlaceholderTrips/)).
+
+- **When the hours come out**: `calculateWeeklyBalances(..., clampEndDate, placeholders)` takes them in the week of the window start, or of the balance date if that's later. Windows that ended before the balance date are ignored. The hours go in each week's `held`/`heldTrips`, **not** `used`, so trip shading, "hours used" and the calendar only show real vacations. Taking them at the earliest possible date means a balance that stays above zero with the hold stays above zero wherever in the window the trip lands
+- Hours default to 40 per 7 days (`defaultHoursForDays`), editable. The dialog refuses a hold that would take the forecast below zero (`previewPlaceholder`) or a trip longer than its window
+- **Storage**: the active plan's placeholders are in `jpl-vacation-placeholders` (synced). Other plans' placeholders are in their `VacationPlan.placeholders` in `jpl-vacation-plans`, swapped in on switch exactly like vacations. They have their own key on purpose: an older app version that reads them as vacations would charge the whole window
+- **Find dates** opens the trip finder in booking mode (window, length, without this placeholder's held hours). Booking adds the vacation with the placeholder's name and deletes the placeholder; `canAffordVacation`/`previewVacation` take an `excludePlaceholderId` for that check
+- BalanceSummary's projections and "after Xh of planned time off" include held hours; the chart tooltip shows "Held for …"
+
+## Trip Finder ("How much can I take?")
+
+**Decision**: Answer "how long can I go from this date?" and "when's the earliest I can take N days?" instantly, without re-running the weekly engine per candidate ([src/utils/tripFinder.ts](src/utils/tripFinder.ts)).
+
+- `createTripChecker(weeks, …)` checks a trip against the current forecast. Adding a trip only lowers balances. With D = how far the forecast has dropped, each week's new balance is `min(cap, baseline uncapped − D − trip hours)` (baseline uncapped = `endingBalance + forfeited`), and once the trip is over and D is back to 0 the rest is the baseline's (suffix minimum). That's a short loop per check. `tripFinder.test.ts` checks it against the engine for hundreds of trips across low, mid, near-cap and at-cap profiles with holidays and placeholders. It doesn't model the Personal Day, and finder trips don't use it
+- `findLongestTrip`: binary search on the end date (more days never cost fewer hours), limited by the next vacation, 60 days and the forecast end, then extended through the free days that follow. Reports what limited it
+- `findEarliestTrip`: scans start dates from "no earlier than" (default today) for 24 months, or to the window end when booking, skipping trips that overlap a vacation; optional Saturday/Monday start. "Show later dates" searches again from the day after the result
+- "Days off in a row" are calendar days, the same as Top Picks' "N days off"
+- If the plan already goes below zero somewhere, the finder says so instead of searching
+
 ## What-if Plans
 
 **Decision**: Up to three named plans ([src/hooks/useVacationPlans.ts](src/hooks/useVacationPlans.ts)). The **active** plan's vacations stay in `jpl-vacation-planned-vacations`, so the calendar, summary, Top Picks, export and validation all work on "the current plan" unchanged; the other plans' vacations live in `jpl-vacation-plans`.
@@ -290,7 +312,8 @@ export const parseDate = (dateStr: string): Date => {
 - `jpl-vacation-user-profile`: User configuration
 - `jpl-vacation-planned-vacations`: Array of planned vacation objects
 - `jpl-vacation-holidays`: Cached holiday data with version tracking
-- `jpl-vacation-plans`: What-if plans (`{ activePlanId, plans: [{ id, name, vacations }] }`); absent until a second plan is created
+- `jpl-vacation-plans`: What-if plans (`{ activePlanId, plans: [{ id, name, vacations, placeholders? }] }`); absent until a second plan is created
+- `jpl-vacation-placeholders`: The active plan's flexible trips (`PlaceholderTrip[]`)
 - `jpl-vacation-cloud-session`: Whether to load Firebase at startup (see Cloud Sync)
 
 **Format**:
@@ -585,7 +608,7 @@ const isBracketed = (
 ### Potential Enhancements
 1. **Holiday Customization**: UI for adding/editing holidays
 2. **Export Functionality**: Export to Excel/CSV (iCalendar export is done, see below)
-3. **Multiple Scenarios**: Compare different vacation planning scenarios
+3. **Multiple Scenarios**: ~~Compare different vacation planning scenarios~~ (what-if plans)
 4. **Accrual Caps**: ~~Enforce maximum balance limits~~ (the 320h cap is modeled, and the cap planner shows what it costs)
 5. **Carry-over Rules**: Model year-end carry-over limits
 6. **Team View**: Share vacation schedules with team members (would require backend)

@@ -3,7 +3,8 @@ import {
   PlannedVacation,
   Holiday,
   UserProfile,
-  AnnualSummary
+  AnnualSummary,
+  PlaceholderTrip
 } from '../types';
 import {
   getWeeksInRange,
@@ -26,6 +27,10 @@ export const LOW_BALANCE_WARNING_THRESHOLD = 40; // Warning threshold (approachi
  * and the Personal Day rollover only count through that date. This lets
  * `calculateProjectedBalance` reuse this engine for mid-week targets without
  * over-accruing the rest of the week.
+ *
+ * `placeholders` hold hours for trips without fixed dates: each one's hours
+ * come out in the week of its window start (or of the balance date, if that's
+ * later; windows that ended before the balance date are ignored).
  */
 export const calculateWeeklyBalances = (
   userProfile: UserProfile,
@@ -33,7 +38,8 @@ export const calculateWeeklyBalances = (
   endDate: Date,
   plannedVacations: PlannedVacation[],
   holidays: Holiday[],
-  clampEndDate?: Date
+  clampEndDate?: Date,
+  placeholders: PlaceholderTrip[] = []
 ): WeeklyBalance[] => {
   const weeks = getWeeksInRange(startDate, endDate);
   const balances: WeeklyBalance[] = [];
@@ -64,6 +70,15 @@ export const calculateWeeklyBalances = (
     startYear: parseDate(v.startDate).getFullYear(),
     remainingDeduction: v.personalDayUsed ? 8 : 0
   }));
+
+  // When each placeholder's hours are held: its window start, or the balance date if later
+  const processedPlaceholders = placeholders
+    .map(p => {
+      const windowStart = parseDate(p.windowStart);
+      const chargeDate = windowStart < balanceAsOfDate ? balanceAsOfDate : windowStart;
+      return { original: p, chargeTs: chargeDate.getTime(), windowEndTs: parseDate(p.windowEnd).getTime() };
+    })
+    .filter(p => p.chargeTs <= p.windowEndTs);
 
   // Identify years where the personal day was used
   const yearsWithPersonalDay = new Set(
@@ -153,9 +168,16 @@ export const calculateWeeklyBalances = (
       return sum + (vacationHours - deduction);
     }, 0);
 
+    // Placeholder trips held this week (only through the clamp date)
+    const effectiveWeekEndTs = effectiveWeekEnd.getTime();
+    const heldTrips = processedPlaceholders
+      .filter(p => p.chargeTs >= weekStartTs && p.chargeTs <= effectiveWeekEndTs)
+      .map(p => p.original);
+    const held = heldTrips.reduce((sum, p) => sum + p.hours, 0);
+
     // Calculate ending balance and cap at maximum
     const startingBalance = runningBalance;
-    const uncappedEndingBalance = startingBalance + accrued - used;
+    const uncappedEndingBalance = startingBalance + accrued - used - held;
     const endingBalance = Math.min(uncappedEndingBalance, MAX_VACATION_BALANCE);
     // Hours that would have been earned this week but don't fit under the cap
     const forfeited = Math.max(0, uncappedEndingBalance - MAX_VACATION_BALANCE);
@@ -168,6 +190,8 @@ export const calculateWeeklyBalances = (
       used,
       endingBalance,
       forfeited,
+      held,
+      heldTrips,
       plannedVacations: weekVacations.map(v => v.original),
       holidays: weekHolidays,
       rdoDays: rdoDays.map(formatDate),
@@ -239,7 +263,8 @@ export const calculateProjectedBalance = (
   userProfile: UserProfile,
   targetDate: Date,
   plannedVacations: PlannedVacation[],
-  holidays: Holiday[] = []
+  holidays: Holiday[] = [],
+  placeholders: PlaceholderTrip[] = []
 ): number => {
   const balanceAsOfDate = parseDate(userProfile.balanceAsOfDate);
 
@@ -253,7 +278,8 @@ export const calculateProjectedBalance = (
     targetDate,
     plannedVacations,
     holidays,
-    targetDate
+    targetDate,
+    placeholders
   );
 
   return balances.length > 0

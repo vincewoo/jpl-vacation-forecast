@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import {
   UserProfile,
   PlannedVacation,
+  PlaceholderTrip,
   VacationPreview,
   Holiday,
   WeeklyBalance,
@@ -14,8 +15,11 @@ import { useLocalStorage } from './useLocalStorage';
 import {
   isValidUserProfile,
   isValidPlannedVacationArray,
-  isValidHolidayArray
+  isValidHolidayArray,
+  isValidPlaceholderTripArray
 } from '../utils/validation';
+
+export const PLACEHOLDERS_STORAGE_KEY = 'jpl-vacation-placeholders';
 
 // Validator for user profile (handles null as valid initial state)
 const isValidUserProfileOrNull = (data: unknown): boolean => {
@@ -33,6 +37,13 @@ export const useVacationCalculator = () => {
     'jpl-vacation-planned-vacations',
     [],
     isValidPlannedVacationArray
+  );
+
+  // Placeholder trips of the active plan (other plans' live in the plans key)
+  const [placeholders, setPlaceholders] = useLocalStorage<PlaceholderTrip[]>(
+    PLACEHOLDERS_STORAGE_KEY,
+    [],
+    isValidPlaceholderTripArray
   );
 
   const [holidays, setHolidays] = useLocalStorage<Holiday[]>(
@@ -66,9 +77,11 @@ export const useVacationCalculator = () => {
       forecastPeriod.startDate,
       forecastPeriod.endDate,
       plannedVacations,
-      holidays
+      holidays,
+      undefined,
+      placeholders
     );
-  }, [userProfile, forecastPeriod, plannedVacations, holidays]);
+  }, [userProfile, forecastPeriod, plannedVacations, holidays, placeholders]);
 
   // Hours the current plan loses to the 320h cap over the planner's lookahead
   // window; previews compare against this to say how much a trip keeps
@@ -122,8 +135,26 @@ export const useVacationCalculator = () => {
     );
   };
 
+  const addPlaceholder = (placeholder: Omit<PlaceholderTrip, 'id'>) => {
+    setPlaceholders(prev => [...prev, { ...placeholder, id: crypto.randomUUID() }]);
+  };
+
+  const updatePlaceholder = (id: string, updates: Partial<PlaceholderTrip>) => {
+    setPlaceholders(prev => prev.map(p => (p.id === id ? { ...p, ...updates, id } : p)));
+  };
+
+  const deletePlaceholder = (id: string) => {
+    setPlaceholders(prev => prev.filter(p => p.id !== id));
+  };
+
+  const replacePlaceholders = useCallback(
+    (list: PlaceholderTrip[]) => setPlaceholders(list),
+    [setPlaceholders]
+  );
+
   // Project the forecast with a candidate vacation included (replacing
-  // excludeVacationId when editing). Runs the same weekly engine as the
+  // excludeVacationId when editing, and dropping excludePlaceholderId when the
+  // candidate books a placeholder trip). Runs the same weekly engine as the
   // calendar, so the preview always matches the displayed balances.
   //
   // Affordability means the projected balance never dips below zero anywhere in
@@ -132,7 +163,8 @@ export const useVacationCalculator = () => {
   // negative.
   const previewVacation = useCallback((
     vacation: Omit<PlannedVacation, 'id'> & { id?: string },
-    excludeVacationId?: string
+    excludeVacationId?: string,
+    excludePlaceholderId?: string
   ): VacationPreview => {
     if (!userProfile) {
       return { canAfford: false, lowestBalance: 0, lowestBalanceWeekEnd: null, balanceAfter: 0, capHoursSaved: 0 };
@@ -147,7 +179,9 @@ export const useVacationCalculator = () => {
       forecastPeriod.startDate,
       forecastPeriod.endDate,
       [...filteredVacations, { ...vacation, id: vacation.id || 'temp' }],
-      holidays
+      holidays,
+      undefined,
+      excludePlaceholderId ? placeholders.filter(p => p.id !== excludePlaceholderId) : placeholders
     );
 
     let lowestBalance = userProfile.currentBalance;
@@ -176,16 +210,47 @@ export const useVacationCalculator = () => {
       balanceAfter: balanceAfter ?? userProfile.currentBalance,
       capHoursSaved,
     };
-  }, [userProfile, plannedVacations, forecastPeriod, holidays, baselineForfeited]);
+  }, [userProfile, plannedVacations, forecastPeriod, holidays, placeholders, baselineForfeited]);
+
+  // Lowest balance with a placeholder trip added (or changed, when editing)
+  const previewPlaceholder = useCallback((
+    candidate: Omit<PlaceholderTrip, 'id'>,
+    excludePlaceholderId?: string
+  ): { canAfford: boolean; lowestBalance: number; lowestBalanceWeekEnd: string | null } => {
+    if (!userProfile) return { canAfford: false, lowestBalance: 0, lowestBalanceWeekEnd: null };
+    const weeks = calculateWeeklyBalances(
+      userProfile,
+      forecastPeriod.startDate,
+      forecastPeriod.endDate,
+      plannedVacations,
+      holidays,
+      undefined,
+      [...placeholders.filter(p => p.id !== excludePlaceholderId), { ...candidate, id: 'temp' }]
+    );
+    let lowestBalance = userProfile.currentBalance;
+    let lowestBalanceWeekEnd: string | null = null;
+    for (const week of weeks) {
+      if (week.endingBalance < lowestBalance) {
+        lowestBalance = week.endingBalance;
+        lowestBalanceWeekEnd = week.weekEndDate;
+      }
+    }
+    return { canAfford: lowestBalance >= 0, lowestBalance, lowestBalanceWeekEnd };
+  }, [userProfile, forecastPeriod, plannedVacations, holidays, placeholders]);
 
   // Validation helper - check if a vacation can be afforded
   // If excludeVacationId is provided, that vacation is excluded from the calculation
   // (useful when editing an existing vacation)
   const canAffordVacation = useCallback((
     vacation: Omit<PlannedVacation, 'id'> & { id?: string },
-    excludeVacationId?: string
+    excludeVacationId?: string,
+    excludePlaceholderId?: string
   ): { canAfford: boolean; projectedBalance: number; capHoursSaved: number } => {
-    const { canAfford, lowestBalance, capHoursSaved } = previewVacation(vacation, excludeVacationId);
+    const { canAfford, lowestBalance, capHoursSaved } = previewVacation(
+      vacation,
+      excludeVacationId,
+      excludePlaceholderId
+    );
     return { canAfford, projectedBalance: lowestBalance, capHoursSaved };
   }, [previewVacation]);
 
@@ -198,6 +263,11 @@ export const useVacationCalculator = () => {
     deletePlannedVacation,
     restorePlannedVacation,
     replacePlannedVacations,
+    placeholders,
+    addPlaceholder,
+    updatePlaceholder,
+    deletePlaceholder,
+    replacePlaceholders,
     holidays,
     setHolidays,
     weeklyBalances,
@@ -205,5 +275,6 @@ export const useVacationCalculator = () => {
     forecastPeriod,
     canAffordVacation,
     previewVacation,
+    previewPlaceholder,
   };
 };
